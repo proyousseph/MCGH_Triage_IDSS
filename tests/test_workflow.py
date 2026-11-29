@@ -8,7 +8,17 @@ from streamlit.testing.v1 import AppTest
 
 from inference_engine import Assessment, RED_SIGNS, evaluate
 from knowledge_base import KNOWLEDGE_BASE, KNOWLEDGE_BASE_VERSION
-from storage import ASSESSMENT_COLUMNS, REVIEW_COLUMNS, load_table, save_table
+from storage import (
+    ASSESSMENT_COLUMNS,
+    REGISTRATION_COLUMNS,
+    REVIEW_COLUMNS,
+    StorageError,
+    load_table,
+    project_assessment_review_status,
+    project_registration_summary,
+    save_table,
+    validate_review_target,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +64,101 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(load_table(assessment_path, ASSESSMENT_COLUMNS).iloc[0]["assessment_id"], "MCGH-A-001")
             self.assertEqual(load_table(review_path, REVIEW_COLUMNS).iloc[0]["review_id"], "MCGH-R-001")
             self.assertEqual(before, backup.read_bytes())
+
+    def test_unreadable_csv_is_not_replaced(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "patients.csv"
+            path.write_bytes(b"\xff\xfe")
+            before = path.read_bytes()
+            with self.assertRaises(StorageError):
+                save_table(pd.DataFrame([{"patient_id": "MCGH-009"}]), path, REGISTRATION_COLUMNS)
+            self.assertEqual(path.read_bytes(), before)
+            with self.assertRaises(StorageError):
+                load_table(path, REGISTRATION_COLUMNS)
+            missing = Path(temp) / "new.csv"
+            save_table(pd.DataFrame([{"patient_id": "MCGH-001"}]), missing, REGISTRATION_COLUMNS)
+            self.assertEqual(load_table(missing, REGISTRATION_COLUMNS).iloc[0]["patient_id"], "MCGH-001")
+
+    def test_latest_unreviewed_assessment_clears_stale_reviewed_status(self):
+        patients = pd.DataFrame([{
+            "patient_id": "MCGH-001",
+            "age": 25,
+            "presenting_concern": "Simulated headache",
+            "arrival_time": "2026-11-28 12:18:04",
+            "review_status": "Reviewed",
+            "suggested_priority": "Professional review required",
+        }])
+        assessments = pd.DataFrame([
+            {
+                "assessment_id": "MCGH-A-001",
+                "patient_id": "MCGH-001",
+                "assessment_time": "2026-11-28 12:20:00",
+                "outcome": "Red criterion matched (simulation)",
+                "suggested_priority": "High acuity resuscitation area (simulation)",
+                "record_status": "Reviewed",
+            },
+            {
+                "assessment_id": "MCGH-A-002",
+                "patient_id": "MCGH-001",
+                "assessment_time": "2026-11-28 13:00:00",
+                "outcome": "Professional review required",
+                "suggested_priority": "Professional review required",
+                "record_status": "Awaiting professional review",
+            },
+        ])
+        reviews = pd.DataFrame([{
+            "review_id": "MCGH-R-001",
+            "assessment_id": "MCGH-A-001",
+            "patient_id": "MCGH-001",
+            "final_priority": "No supported recommendation",
+            "original_priority": "High acuity resuscitation area (simulation)",
+        }])
+        summary = project_registration_summary(patients, assessments, reviews)
+        self.assertEqual(summary.iloc[0]["review_status"], "Awaiting review")
+        self.assertEqual(summary.iloc[0]["suggested_priority"], "Professional review required")
+        self.assertEqual(summary.iloc[0]["age"], 25)
+        self.assertEqual(assessments.iloc[0]["outcome"], "Red criterion matched (simulation)")
+        marked = project_assessment_review_status(assessments, reviews)
+        self.assertEqual(marked.iloc[0]["record_status"], "Reviewed")
+        self.assertEqual(marked.iloc[1]["record_status"], "Awaiting professional review")
+        self.assertEqual(marked.iloc[0]["outcome"], "Red criterion matched (simulation)")
+
+    def test_reviewed_summary_keeps_system_suggestion(self):
+        patients = pd.DataFrame([{
+            "patient_id": "MCGH-103",
+            "age": 45,
+            "presenting_concern": "Simulated heavy bleeding",
+            "arrival_time": "2026-11-29 09:10:00",
+            "review_status": "Reviewed",
+            "suggested_priority": "Professional review required",
+        }])
+        assessments = pd.DataFrame([{
+            "assessment_id": "MCGH-A-103",
+            "patient_id": "MCGH-103",
+            "assessment_time": "2026-11-29 09:12:00",
+            "outcome": "Red criterion matched (simulation)",
+            "suggested_priority": "High acuity resuscitation area (simulation)",
+            "record_status": "Reviewed",
+        }])
+        reviews = pd.DataFrame([{
+            "assessment_id": "MCGH-A-103",
+            "patient_id": "MCGH-103",
+            "final_priority": "Professional review required",
+            "original_priority": "High acuity resuscitation area (simulation)",
+        }])
+        summary = project_registration_summary(patients, assessments, reviews)
+        self.assertEqual(summary.iloc[0]["review_status"], "Reviewed")
+        self.assertEqual(summary.iloc[0]["suggested_priority"], "High acuity resuscitation area (simulation)")
+        self.assertEqual(assessments.iloc[0]["suggested_priority"], "High acuity resuscitation area (simulation)")
+
+    def test_review_requires_matching_assessment(self):
+        patients = pd.DataFrame([{"patient_id": "MCGH-001"}])
+        assessments = pd.DataFrame([{"assessment_id": "MCGH-A-001", "patient_id": "MCGH-001"}])
+        validate_review_target({"assessment_id": "MCGH-A-001", "patient_id": "MCGH-001"}, patients, assessments)
+        with self.assertRaises(StorageError):
+            validate_review_target({"assessment_id": "MCGH-A-999", "patient_id": "MCGH-001"}, patients, assessments)
+        with self.assertRaises(StorageError):
+            validate_review_target({"assessment_id": "MCGH-A-001", "patient_id": "MCGH-002"}, patients, assessments)
 
 
 class ReviewWorkflowTests(unittest.TestCase):

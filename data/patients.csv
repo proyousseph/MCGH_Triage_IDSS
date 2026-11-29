@@ -1,7 +1,9 @@
 patient_id,age,presenting_concern,arrival_time,review_status,suggested_priority
 MCGH-101,25,Simulated unresponsiveness,2026-11-29 09:00:00,Reviewed,High acuity resuscitation area (simulation)
 MCGH-102,31,Simulated noisy breathing,2026-11-29 09:05:00,Reviewed,High acuity resuscitation area (simulation)
-MCGH-103,45,Simulated heavy bleeding,2026-11-29 09:10:00,Reviewed,Professional review required
+MCGH-103,45,Simulated heavy bleeding,2026-11-29 09:10:00,Reviewed,High acuity resuscitation area (simulation)
 MCGH-104,19,Simulated fast heart rate,2026-11-29 09:15:00,Reviewed,High acuity resuscitation area (simulation)
 MCGH-105,40,Simulated general concern,2026-11-29 09:20:00,Reviewed,Professional review required
 MCGH-106,23,headache,2026-11-29 13:00:54,Awaiting review,Not assessed
+MCGH-107,18,sdfsdfsd,2026-11-29 16:40:51,Awaiting review,Not assessed
+MCGH-108,18,Phase 2 confirmation check,2026-11-29 17:22:59,Awaiting review,Not assessed

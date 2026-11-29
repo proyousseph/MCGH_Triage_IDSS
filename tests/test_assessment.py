@@ -1,3 +1,4 @@
+import io
 import shutil
 import tempfile
 import unittest
@@ -90,8 +91,7 @@ class AppTests(unittest.TestCase):
         self.assertFalse(self.app.exception)
         self.assertTrue(any(text in item.value for item in self.app.markdown), text)
 
-    def test_assessment_is_read_only_and_renders_source(self):
-        before = self.csv.read_bytes()
+    def test_assessment_preserves_registration_identity(self):
         self.select_patient()
         self.app.button[0].click().run()
         self.result_contains("Insufficient information")
@@ -99,7 +99,19 @@ class AppTests(unittest.TestCase):
         self.app.button[0].click().run()
         self.result_contains("Red criterion matched (simulation)")
         self.result_contains("https://cdn.who.int/")
-        self.assertEqual(before, self.csv.read_bytes())
+        saved = pd.read_csv(self.csv)
+        original = pd.read_csv(io.StringIO(RECORDS))
+        for column in ("patient_id", "age", "presenting_concern", "arrival_time"):
+            pd.testing.assert_series_equal(
+                saved[column].astype(str).reset_index(drop=True),
+                original[column].astype(str).reset_index(drop=True),
+                check_names=False,
+            )
+        assessed = saved[saved["patient_id"].eq("MCGH-001")].iloc[0]
+        self.assertEqual(assessed["review_status"], "Awaiting review")
+        self.assertEqual(assessed["suggested_priority"], "High acuity resuscitation area (simulation)")
+        untouched = saved[saved["patient_id"].eq("MCGH-002")].iloc[0]
+        self.assertEqual(untouched["suggested_priority"], "Not assessed")
         self.app.selectbox[0].select("MCGH-002").run()
         self.assertFalse(any("Red criterion matched" in item.value for item in self.app.markdown))
         self.assertEqual(self.app.selectbox[1].value, "Unknown / not assessed")
@@ -163,6 +175,18 @@ class AppTests(unittest.TestCase):
         self.assertFalse(self.app.exception)
         self.assertEqual(str(self.app.metric[0].value), "0")
         self.navigate("About the System")
+
+    def test_registration_confirmation_opens_assessment(self):
+        self.navigate("Patient Registration")
+        self.app.text_input[0].set_value("Simulated confirmation case")
+        self.app.button[0].click().run()
+        self.assertFalse(self.app.exception)
+        self.assertTrue(any("MCGH-004" in item.value for item in self.app.success))
+        assess = next(button for button in self.app.button if button.label == "Assess this patient")
+        assess.click().run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.app.radio[0].value, "Patient Assessment")
+        self.assertEqual(self.app.selectbox[0].value, "MCGH-004")
 
 
 if __name__ == "__main__":

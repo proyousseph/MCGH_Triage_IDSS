@@ -4,24 +4,34 @@ from datetime import datetime
 from pathlib import Path
 import importlib
 
-from knowledge_base import KNOWLEDGE_BASE
+import storage as storage_module
 import inference_engine as inference_engine_module
 import patient_assessment as patient_assessment_module
+
+# Streamlit keeps imported modules across reruns. Reload local modules before
+# binding the names this file uses, so a changed storage module is visible.
+# Keep the original StorageError class so a reload does not break except clauses.
+_storage_error = getattr(storage_module, "StorageError", None)
+storage_module = importlib.reload(storage_module)
+if _storage_error is not None:
+    storage_module.StorageError = _storage_error
+inference_engine_module = importlib.reload(inference_engine_module)
+patient_assessment_module = importlib.reload(patient_assessment_module)
+
+from knowledge_base import KNOWLEDGE_BASE
 from storage import (
     ASSESSMENT_COLUMNS,
     PROFESSIONAL_COLUMNS,
     REGISTRATION_COLUMNS,
     REVIEW_COLUMNS,
+    StorageError,
     load_table,
     next_id,
+    project_assessment_review_status,
+    project_registration_summary,
     save_table,
+    validate_review_target,
 )
-
-# Streamlit can retain imported modules during hot reloads. Reload the local
-# inference and assessment modules in dependency order so their data contract
-# stays in sync with this entrypoint.
-inference_engine_module = importlib.reload(inference_engine_module)
-patient_assessment_module = importlib.reload(patient_assessment_module)
 
 
 st.set_page_config(
@@ -115,41 +125,28 @@ def save_professionals(frame: pd.DataFrame) -> None:
     save_table(frame, PROFESSIONAL_FILE, PROFESSIONAL_COLUMNS)
 
 
+def _summary_differs(before: pd.DataFrame, after: pd.DataFrame, columns: list[str]) -> bool:
+    return not before[columns].astype(str).reset_index(drop=True).equals(after[columns].astype(str).reset_index(drop=True))
+
+
 def synchronize_review_summaries(
     patient_frame: pd.DataFrame,
     assessment_frame: pd.DataFrame,
     review_frame: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Project saved professional decisions into patient-facing summaries."""
-    if review_frame.empty:
-        return patient_frame, assessment_frame
+    """Project the latest assessment onto the registration summary.
 
-    latest_reviews = review_frame.drop_duplicates("patient_id", keep="last")
-    patients_changed = False
-    for _, review in latest_reviews.iterrows():
-        patient_id = str(review.get("patient_id", "")).strip()
-        if not patient_id:
-            continue
-        mask = patient_frame["patient_id"].astype(str).eq(patient_id)
-        if mask.any():
-            final_priority = str(review.get("final_priority", ""))
-            if not (patient_frame.loc[mask, "review_status"] == "Reviewed").all() or not (patient_frame.loc[mask, "suggested_priority"].astype(str) == final_priority).all():
-                patient_frame.loc[mask, "review_status"] = "Reviewed"
-                patient_frame.loc[mask, "suggested_priority"] = final_priority
-                patients_changed = True
-
-    reviewed_assessments = set(review_frame["assessment_id"].astype(str))
-    assessment_mask = assessment_frame["assessment_id"].astype(str).isin(reviewed_assessments)
-    assessments_changed = False
-    if assessment_mask.any():
-        assessments_changed = not (assessment_frame.loc[assessment_mask, "record_status"] == "Reviewed").all()
-        assessment_frame.loc[assessment_mask, "record_status"] = "Reviewed"
-
-    if patients_changed:
-        save_patients(patient_frame)
-    if assessments_changed:
-        save_table(assessment_frame, ASSESSMENT_FILE, ASSESSMENT_COLUMNS)
-    return patient_frame, assessment_frame
+    The registration priority remains the system suggestion. A professional
+    final priority stays in the review history. A patient is Reviewed only
+    when the latest assessment itself has a review.
+    """
+    summarized = project_registration_summary(patient_frame, assessment_frame, review_frame)
+    marked = project_assessment_review_status(assessment_frame, review_frame)
+    if _summary_differs(patient_frame, summarized, ["review_status", "suggested_priority"]):
+        save_patients(summarized)
+    if not assessment_frame.empty and _summary_differs(assessment_frame, marked, ["record_status"]):
+        save_table(marked, ASSESSMENT_FILE, ASSESSMENT_COLUMNS)
+    return summarized, marked
 
 
 def save_assessment(record: dict[str, object]) -> str:
@@ -159,37 +156,27 @@ def save_assessment(record: dict[str, object]) -> str:
     record["assessment_id"] = assessment_id
     updated = pd.concat([frame, pd.DataFrame([record])], ignore_index=True)
     save_table(updated, ASSESSMENT_FILE, ASSESSMENT_COLUMNS)
+    synchronize_review_summaries(load_patients(), load_assessments(), load_reviews())
     return assessment_id
 
 
 def save_review(record: dict[str, object]) -> str:
+    validate_review_target(record, load_patients(), load_assessments())
     frame = load_reviews()
     review_id = next_id(frame, "review_id", "MCGH-R")
     record = dict(record)
     record["review_id"] = review_id
     updated = pd.concat([frame, pd.DataFrame([record])], ignore_index=True)
     save_table(updated, REVIEW_FILE, REVIEW_COLUMNS)
-
-    # Keep the registration and assessment summaries in sync with the latest
-    # professional decision while preserving the original assessment result
-    # and the append-only review history.
-    patient_id = str(record.get("patient_id", "")).strip()
-    if patient_id:
-        patient_frame = load_patients()
-        patient_mask = patient_frame["patient_id"].astype(str).eq(patient_id)
-        if patient_mask.any():
-            patient_frame.loc[patient_mask, "review_status"] = "Reviewed"
-            patient_frame.loc[patient_mask, "suggested_priority"] = str(record.get("final_priority", ""))
-            save_patients(patient_frame)
-
-    assessment_id = str(record.get("assessment_id", "")).strip()
-    if assessment_id:
-        assessment_frame = load_assessments()
-        assessment_mask = assessment_frame["assessment_id"].astype(str).eq(assessment_id)
-        if assessment_mask.any():
-            assessment_frame.loc[assessment_mask, "record_status"] = "Reviewed"
-            save_table(assessment_frame, ASSESSMENT_FILE, ASSESSMENT_COLUMNS)
+    synchronize_review_summaries(load_patients(), load_assessments(), load_reviews())
     return review_id
+
+
+def _open_registered_assessment() -> None:
+    patient_id = str(st.session_state.get("registration_notice", "")).strip()
+    if patient_id:
+        st.session_state["navigation"] = "Patient Assessment"
+        st.session_state["assessment_patient"] = patient_id
 
 
 st.markdown(
@@ -264,10 +251,14 @@ with st.sidebar:
     st.caption("Academic prototype")
     st.caption("Simulated data only · 2026")
 
-patients = load_patients()
-assessments = load_assessments()
-reviews = load_reviews()
-professionals = load_professionals()
+try:
+    patients = load_patients()
+    assessments = load_assessments()
+    reviews = load_reviews()
+    professionals = load_professionals()
+except StorageError as error:
+    st.error(f"{error} Restore the data file from a copy, then reload this page.", icon=":material/error:")
+    st.stop()
 patients, assessments = synchronize_review_summaries(patients, assessments, reviews)
 
 PAGE_HEADERS = {
@@ -355,6 +346,11 @@ if page == "Dashboard":
     st.caption("Dashboard indicators describe saved simulated records. They are not clinical performance measures.")
 
 elif page == "Patient Registration":
+    notice = str(st.session_state.get("registration_notice", "")).strip()
+    if notice:
+        st.success(f"Simulated patient {notice} was registered successfully.", icon=":material/check_circle:")
+        st.info("The record has been saved to data/patients.csv. The backup file was not modified.", icon=":material/save:")
+        st.button("Assess this patient", type="primary", on_click=_open_registered_assessment, icon=":material/clinical_notes:")
     st.caption("Complete the fields below to add a new academic demonstration record.")
     with st.container(border=True):
         st.markdown("### Registration details")
@@ -373,8 +369,7 @@ elif page == "Patient Registration":
                     patient_id = next_id(patients, "patient_id", "MCGH")
                     new_patient = {"patient_id": patient_id, "age": int(age), "presenting_concern": presenting_concern.strip(), "arrival_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "review_status": "Awaiting review", "suggested_priority": "Not assessed"}
                     save_patients(pd.concat([patients, pd.DataFrame([new_patient])], ignore_index=True))
-                    st.success(f"Simulated patient {patient_id} was registered successfully.", icon=":material/check_circle:")
-                    st.info("The record has been saved to data/patients.csv. The backup file was not modified.", icon=":material/save:")
+                    st.session_state["registration_notice"] = patient_id
                     st.rerun()
     st.info("This registration form records basic simulated information only. It does not perform a clinical assessment or generate a medical priority.", icon=":material/info:")
 

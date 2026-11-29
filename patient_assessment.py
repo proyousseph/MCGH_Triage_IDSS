@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from inference_engine import Assessment, IITT_TITLE, RED_SIGNS, evaluate
-from storage import next_id
+from storage import StorageError, next_id
 
 RESPONSES = {"Unknown / not assessed": None, "Yes": True, "No": False}
 REVIEW_ACTIONS = ("Accept system suggestion", "Override suggestion")
@@ -185,19 +185,23 @@ def _render_review_panel(
     if not review_comment.strip():
         st.error("Enter a review comment before saving the review.", icon=":material/error:")
         return
-    review_id = save_review(
-        {
-            "assessment_id": assessment_id,
-            "patient_id": data.get("patient_id", ""),
-            "review_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "reviewer_id": reviewer_id.strip(),
-            "review_action": review_action,
-            "original_outcome": data.get("outcome", ""),
-            "original_priority": data.get("suggested_priority", ""),
-            "final_priority": final_priority,
-            "review_comment": review_comment.strip(),
-        }
-    )
+    try:
+        review_id = save_review(
+            {
+                "assessment_id": assessment_id,
+                "patient_id": data.get("patient_id", ""),
+                "review_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "reviewer_id": reviewer_id.strip(),
+                "review_action": review_action,
+                "original_outcome": data.get("outcome", ""),
+                "original_priority": data.get("suggested_priority", ""),
+                "final_priority": final_priority,
+                "review_comment": review_comment.strip(),
+            }
+        )
+    except StorageError as error:
+        st.error(str(error), icon=":material/error:")
+        return
     st.success(f"Professional review {review_id} was saved without changing the original assessment.", icon=":material/check_circle:")
 
 
@@ -221,7 +225,14 @@ def render_patient_assessment(
         st.info("Register a simulated patient with a unique ID to begin.", icon=":material/person_add:")
         return
 
-    selected = st.selectbox("Simulated patient ID", sorted(unambiguous), index=None, placeholder="Select a registered patient")
+    options = sorted(unambiguous.tolist())
+    requested = st.session_state.get("assessment_patient")
+    if str(requested).strip() not in options:
+        st.session_state.pop("assessment_patient", None)
+    if "assessment_patient" in st.session_state:
+        selected = st.selectbox("Simulated patient ID", options, placeholder="Select a registered patient", key="assessment_patient")
+    else:
+        selected = st.selectbox("Simulated patient ID", options, index=None, placeholder="Select a registered patient", key="assessment_patient")
     if selected is None:
         return
     patient_index = unambiguous[unambiguous.eq(selected)].index[0]
