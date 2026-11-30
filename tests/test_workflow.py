@@ -7,7 +7,14 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from inference_engine import Assessment, RED_SIGNS, evaluate
-from knowledge_base import KNOWLEDGE_BASE, KNOWLEDGE_BASE_VERSION
+from patient_assessment import decision_comparison
+from knowledge_base import (
+    KNOWLEDGE_BASE,
+    KNOWLEDGE_BASE_VERSION,
+    RULES_BY_ID,
+    HeartRateOutside,
+    SignPresent,
+)
 from storage import (
     ASSESSMENT_COLUMNS,
     REGISTRATION_COLUMNS,
@@ -35,6 +42,34 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertTrue(all(rule.active for rule in KNOWLEDGE_BASE))
         self.assertTrue(all(rule.source_url.startswith("https://") for rule in KNOWLEDGE_BASE))
         self.assertTrue(all(rule.version == KNOWLEDGE_BASE_VERSION for rule in KNOWLEDGE_BASE))
+        self.assertEqual([rule.rule_id for rule in KNOWLEDGE_BASE], ["R01", "R02", "R03", "R04"])
+
+    def test_executable_rules_match_displayed_metadata(self):
+        self.assertEqual(len(RULES_BY_ID), len(KNOWLEDGE_BASE))
+        engine_source = (ROOT / "inference_engine.py").read_text(encoding="utf-8")
+        self.assertNotIn("HeartRateOutside(", engine_source)
+        self.assertNotIn("<50", engine_source)
+        self.assertNotIn(">150", engine_source)
+        for rule in KNOWLEDGE_BASE:
+            self.assertTrue(rule.name and rule.description and rule.condition and rule.explanation)
+            self.assertEqual(rule.priority_outcome, "High acuity resuscitation area (simulation)")
+            self.assertEqual(rule.source_reference.startswith("Interagency"), True)
+            self.assertEqual(RULES_BY_ID[rule.rule_id], rule)
+        for rule_id, label in RED_SIGNS.items():
+            predicate = RULES_BY_ID[rule_id].predicate
+            self.assertIsInstance(predicate, SignPresent)
+            self.assertEqual(predicate.label, label)
+            self.assertIn(label, RULES_BY_ID[rule_id].condition)
+        heart_rule = RULES_BY_ID["R04"]
+        self.assertIsInstance(heart_rule.predicate, HeartRateOutside)
+        self.assertEqual((heart_rule.predicate.below, heart_rule.predicate.above), (50, 150))
+        self.assertIn("50", heart_rule.condition)
+        self.assertIn("150", heart_rule.condition)
+        boundary = evaluate(Assessment(19, dict.fromkeys(RED_SIGNS, False), 50, False))
+        outside = evaluate(Assessment(19, dict.fromkeys(RED_SIGNS, False), 49, False))
+        self.assertEqual(boundary.rule_ids, ())
+        self.assertEqual(outside.rule_ids, ("R04",))
+        self.assertEqual(outside.suggested_priority, heart_rule.priority_outcome)
 
     def test_no_supported_rule_is_explicit(self):
         result = evaluate(Assessment(19, dict.fromkeys(RED_SIGNS, False), 80, False))
@@ -48,6 +83,75 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertEqual(result.rule_ids, ("R01", "R02", "R03", "R04"))
         self.assertEqual(len(result.explanation), 4)
         self.assertEqual(result.suggested_priority, "High acuity resuscitation area (simulation)")
+
+
+class DecisionComparisonTests(unittest.TestCase):
+    def test_latest_pending_assessment_is_not_given_an_older_decision(self):
+        current = {
+            "assessment_id": "MCGH-A-002",
+            "patient_id": "MCGH-001",
+            "assessment_time": "2026-11-29 10:00:00",
+            "outcome": "Professional review required",
+            "suggested_priority": "Professional review required",
+        }
+        history = pd.DataFrame([
+            {
+                "assessment_id": "MCGH-A-001",
+                "patient_id": "MCGH-001",
+                "assessment_time": "2026-11-29 09:00:00",
+                "outcome": "Red criterion matched (simulation)",
+                "suggested_priority": "High acuity resuscitation area (simulation)",
+            },
+            current,
+        ])
+        reviews = pd.DataFrame([{
+            "assessment_id": "MCGH-A-001",
+            "patient_id": "MCGH-001",
+            "review_time": "2026-11-29 09:30:00",
+            "reviewer_id": "MCGH-P-001",
+            "review_action": "Accept system suggestion",
+            "final_priority": "High acuity resuscitation area (simulation)",
+            "review_comment": "Accepted the simulated suggestion.",
+        }])
+        view = decision_comparison(current, reviews, history)
+        self.assertTrue(view["latest_assessment_pending"])
+        self.assertEqual(view["latest_assessment_id"], "MCGH-A-002")
+        self.assertIsNone(view["latest_review"])
+        self.assertEqual(view["system_outcome"], "Professional review required")
+        self.assertEqual(list(view["previous_assessment_reviews"]["assessment_id"]), ["MCGH-A-001"])
+
+    def test_override_history_preserves_system_recommendation(self):
+        assessment = {
+            "assessment_id": "MCGH-A-001",
+            "patient_id": "MCGH-001",
+            "assessment_time": "2026-11-29 09:00:00",
+            "outcome": "Red criterion matched (simulation)",
+            "suggested_priority": "High acuity resuscitation area (simulation)",
+        }
+        reviews = pd.DataFrame([
+            {
+                "assessment_id": "MCGH-A-001",
+                "review_action": "Accept system suggestion",
+                "final_priority": "High acuity resuscitation area (simulation)",
+                "review_comment": "Accepted for the simulation.",
+                "reviewer_id": "MCGH-P-001",
+                "review_time": "2026-11-29 09:10:00",
+            },
+            {
+                "assessment_id": "MCGH-A-001",
+                "review_action": "Override suggestion",
+                "final_priority": "Professional review required",
+                "review_comment": "Override recorded for the simulation.",
+                "reviewer_id": "MCGH-P-002",
+                "review_time": "2026-11-29 09:20:00",
+            },
+        ])
+        view = decision_comparison(assessment, reviews, pd.DataFrame([assessment]))
+        self.assertEqual(view["system_priority"], "High acuity resuscitation area (simulation)")
+        self.assertEqual(view["latest_review"]["review_action"], "Override suggestion")
+        self.assertEqual(view["latest_review"]["review_comment"], "Override recorded for the simulation.")
+        self.assertEqual(view["earlier_reviews"].iloc[0]["review_action"], "Accept system suggestion")
+        self.assertFalse(view["latest_assessment_pending"])
 
 
 class StorageTests(unittest.TestCase):
@@ -234,6 +338,55 @@ class ReviewWorkflowTests(unittest.TestCase):
         self.assertEqual(len(saved), 2)
         self.assertEqual(saved.iloc[0]["review_action"], "Accept system suggestion")
         self.assertEqual(saved.iloc[1]["review_action"], "Override suggestion")
+
+    def test_pending_latest_assessment_is_labelled_in_the_interface(self):
+        from storage import ASSESSMENT_COLUMNS, REVIEW_COLUMNS, save_table
+
+        save_table(pd.DataFrame([
+            {
+                "assessment_id": "MCGH-A-001",
+                "patient_id": "MCGH-001",
+                "assessment_time": "2026-11-29 09:00:00",
+                "outcome": "Red criterion matched (simulation)",
+                "suggested_priority": "High acuity resuscitation area (simulation)",
+                "record_status": "Reviewed",
+                "rule_ids": "[]",
+                "explanation": "[\"Unresponsive was marked present.\"]",
+                "missing_information": "[]",
+            },
+            {
+                "assessment_id": "MCGH-A-002",
+                "patient_id": "MCGH-001",
+                "assessment_time": "2026-11-29 10:00:00",
+                "outcome": "Professional review required",
+                "suggested_priority": "Professional review required",
+                "record_status": "Awaiting professional review",
+                "rule_ids": "[]",
+                "explanation": "[]",
+                "missing_information": "[\"Heart rate\"]",
+            },
+        ]), self.assessments, ASSESSMENT_COLUMNS)
+        save_table(pd.DataFrame([{
+            "review_id": "MCGH-R-001",
+            "assessment_id": "MCGH-A-001",
+            "patient_id": "MCGH-001",
+            "review_time": "2026-11-29 09:30:00",
+            "reviewer_id": "MCGH-P-001",
+            "review_action": "Accept system suggestion",
+            "original_outcome": "Red criterion matched (simulation)",
+            "original_priority": "High acuity resuscitation area (simulation)",
+            "final_priority": "High acuity resuscitation area (simulation)",
+            "review_comment": "Accepted the earlier simulated suggestion.",
+        }]), self.reviews, REVIEW_COLUMNS)
+        self.app.run()
+        self.app.radio[0].set_value("Patient Assessment").run()
+        self.app.selectbox[0].select("MCGH-001").run()
+        visible = " ".join(item.value for item in list(self.app.markdown) + list(self.app.info) + list(self.app.warning))
+        self.assertIn("The latest assessment MCGH-A-002 is awaiting professional review", visible)
+        self.assertIn("Awaiting professional review", visible)
+        self.assertIn("Original system recommendation", visible)
+        self.assertIn("Previous professional decisions belong to other assessments", visible)
+        self.assertIn("Missing information: Heart rate", visible)
 
 
 if __name__ == "__main__":

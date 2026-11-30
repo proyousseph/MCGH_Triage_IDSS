@@ -37,6 +37,13 @@ class InferenceTests(unittest.TestCase):
                 self.assertTrue(result.source_url.startswith("https://cdn.who.int/"))
         result = evaluate(Assessment(19, dict.fromkeys(RED_SIGNS, True), 49, True))
         self.assertEqual(result.rule_ids, (*RED_SIGNS, "R04"))
+        partial = dict.fromkeys(RED_SIGNS)
+        partial["R01"] = True
+        partial_result = evaluate(Assessment(30, partial, None, None))
+        self.assertEqual(partial_result.outcome, "Red criterion matched (simulation)")
+        self.assertEqual(partial_result.rule_ids, ("R01",))
+        self.assertIn("Heart rate", partial_result.missing_information)
+        self.assertNotIn("Unresponsive", partial_result.missing_information)
 
     def test_heart_rate_boundaries(self):
         signs = dict.fromkeys(RED_SIGNS, False)
@@ -50,6 +57,11 @@ class InferenceTests(unittest.TestCase):
     def test_concern_with_unknowns_requires_review(self):
         result = evaluate(Assessment(19, dict.fromkeys(RED_SIGNS), None, True))
         self.assertEqual(result.outcome, "Professional review required")
+        self.assertEqual(result.rule_ids, ())
+        self.assertEqual(result.suggested_priority, "Professional review required")
+        self.assertEqual(result.missing_information, ("Unresponsive", "Stridor", "Heavy bleeding", "Heart rate"))
+        self.assertIn("Missing observations:", result.explanation[1])
+        self.assertNotIn("low", result.outcome.lower())
 
     def test_invalid_inputs(self):
         signs = dict.fromkeys(RED_SIGNS, False)

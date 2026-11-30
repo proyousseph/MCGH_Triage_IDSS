@@ -107,12 +107,31 @@ def save_table(frame: pd.DataFrame, path: Path, columns: list[str]) -> None:
     temporary.replace(path)
 
 
+def valid_review_pairs(reviews: pd.DataFrame | None) -> set[tuple[str, str]]:
+    """Return pairs where a review cites both an assessment ID and a patient ID."""
+    pairs: set[tuple[str, str]] = set()
+    if reviews is None or reviews.empty:
+        return pairs
+    if "assessment_id" not in reviews.columns or "patient_id" not in reviews.columns:
+        return pairs
+    for assessment_id, patient_id in zip(reviews["assessment_id"], reviews["patient_id"]):
+        assessment_key = _text(assessment_id)
+        patient_key = _text(patient_id)
+        if assessment_key and patient_key:
+            pairs.add((assessment_key, patient_key))
+    return pairs
+
+
 def project_registration_summary(
     patients: pd.DataFrame,
     assessments: pd.DataFrame,
     reviews: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Set each registration from its latest assessment, not from an older review."""
+    """Set each registration from its latest assessment, not from an older review.
+
+    The latest assessment is reviewed only when a review cites both that
+    assessment ID and the same patient ID.
+    """
     if patients.empty or assessments.empty:
         return patients
     patients = patients.copy()
@@ -121,17 +140,16 @@ def project_registration_summary(
     assessed["_order"] = range(len(assessed))
     assessed = assessed.sort_values(["_time", "_order"], na_position="first", kind="mergesort")
     latest = assessed.drop_duplicates("patient_id", keep="last")
-    reviewed_ids = set()
-    if not reviews.empty and "assessment_id" in reviews.columns:
-        reviewed_ids = {_text(value) for value in reviews["assessment_id"].tolist()}
+    reviewed_pairs = valid_review_pairs(reviews)
     for _, row in latest.iterrows():
         patient_id = _text(row.get("patient_id"))
+        assessment_id = _text(row.get("assessment_id"))
         if not patient_id:
             continue
         mask = patients["patient_id"].astype(str).str.strip().eq(patient_id)
         if not mask.any():
             continue
-        status = "Reviewed" if _text(row.get("assessment_id")) in reviewed_ids else "Awaiting review"
+        status = "Reviewed" if assessment_id and (assessment_id, patient_id) in reviewed_pairs else "Awaiting review"
         priority = _text(row.get("suggested_priority"), "Not assessed") or "Not assessed"
         patients.loc[mask, "review_status"] = status
         patients.loc[mask, "suggested_priority"] = priority
@@ -139,12 +157,17 @@ def project_registration_summary(
 
 
 def project_assessment_review_status(assessments: pd.DataFrame, reviews: pd.DataFrame) -> pd.DataFrame:
-    """Mark an assessment reviewed only when a review points at that assessment id."""
-    if assessments.empty or reviews.empty or "assessment_id" not in reviews.columns:
+    """Mark an assessment reviewed only when a review cites both IDs."""
+    if assessments.empty or reviews.empty:
         return assessments
-    reviewed_ids = {_text(value) for value in reviews["assessment_id"].tolist()}
+    reviewed_pairs = valid_review_pairs(reviews)
     assessments = assessments.copy()
-    mask = assessments["assessment_id"].astype(str).str.strip().isin(reviewed_ids)
+    assessment_ids = assessments["assessment_id"].map(_text) if "assessment_id" in assessments.columns else pd.Series("", index=assessments.index)
+    patient_ids = assessments["patient_id"].map(_text) if "patient_id" in assessments.columns else pd.Series("", index=assessments.index)
+    mask = pd.Series(
+        [bool(assessment_id and patient_id and (assessment_id, patient_id) in reviewed_pairs) for assessment_id, patient_id in zip(assessment_ids, patient_ids)],
+        index=assessments.index,
+    )
     assessments.loc[mask, "record_status"] = "Reviewed"
     return assessments
 

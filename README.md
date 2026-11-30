@@ -19,19 +19,27 @@ Register patient
     -> Register/select professional reviewer
     -> Accept or override the suggestion
     -> Save professional review
-    -> Dashboard and records update
+    -> Dashboard, review queue, analytics, and records update
 ```
 
-The five pages are:
+The pages are:
 
-1. **Dashboard** - registration totals, assessment totals, review status,
-   recent registrations, and priority distribution.
+1. **Dashboard** - registration rows, all saved assessments, reviewed and
+   pending assessments, the latest-assessment queue count, and older pending
+   assessments. A review counts only when it cites both the assessment ID and
+   the same patient ID.
 2. **Patient Registration** - creates a simulated patient ID and saves the
    registration.
 3. **Patient Assessment** - evaluates the selected patient using the supported
    simulated triage criteria.
-4. **Patient Records** - searches, filters, displays history, and exports CSVs.
-5. **About the System** - explains the purpose, technique, capabilities, and
+4. **Professional Review Queue** - lists the latest unreviewed assessment for
+   each patient and opens that assessment for the existing professional review.
+   This is an academic administration workflow, not clinical scheduling.
+5. **Patient Records** - searches, filters, displays history, and exports CSVs.
+6. **Analytics & Decision Support** - calculates documented activity, outcome,
+   review, completeness, and administrative timing indicators. Filters do not
+   redefine the registration count.
+7. **About the System** - explains the purpose, technique, capabilities, and
    limitations.
 
 Professional registration is available inside the Professional Review section
@@ -50,6 +58,8 @@ authority in any real setting.
 MCGH_Triage_IDSS/
 ├── app.py                         # Streamlit entry point and page routing
 ├── patient_assessment.py          # Assessment and professional-review UI
+├── review_queue.py                # Latest-assessment professional review queue
+├── analytics.py                   # Dashboard figures and analytics indicators
 ├── inference_engine.py            # Deterministic assessment rules
 ├── knowledge_base.py              # Versioned, source-linked rules
 ├── storage.py                     # Defensive CSV loading and saving
@@ -70,15 +80,16 @@ MCGH_Triage_IDSS/
 ## Requirements
 
 - Windows PowerShell
-- Python 3.11 or newer recommended
+- Python 3.13.2, which is the environment used by the automated tests
 - Internet access for the first dependency installation
 
-The project already contains a `.venv` virtual environment and a pinned
-`requirements.txt`. Do not install every library manually. The normal command
-is:
+The supported runtime is `.venv-py313`, created with Python 3.13. A separate
+`.venv` folder may exist from an earlier Python 3.14 attempt. It is not the
+runtime, and it is not deleted automatically. Install the pinned libraries
+with the Python 3.13 environment:
 
 ```powershell
-python -m pip install -r requirements.txt
+.\.venv-py313\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 The main packages used by the application include:
@@ -93,7 +104,7 @@ The main packages used by the application include:
 Open PowerShell and move to the project folder:
 
 ```powershell
-cd C:\Users\HP\OneDrive\Desktop\MCGH_Triage_IDSS
+cd C:\Users\Yusuf\Documents\Projects\IntelligentDecisionSupportSystem
 ```
 
 ### Option A: use the existing project virtual environment
@@ -101,43 +112,43 @@ cd C:\Users\HP\OneDrive\Desktop\MCGH_Triage_IDSS
 Check Python and Streamlit:
 
 ```powershell
-.\.venv\Scripts\python.exe --version
-.\.venv\Scripts\streamlit.exe version
+.\.venv-py313\Scripts\python.exe --version
+.\.venv-py313\Scripts\streamlit.exe version
 ```
 
 Install the pinned dependencies:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv-py313\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 This option does not require virtual-environment activation and is the most
 reliable option for this project.
 
-### Option B: create a new virtual environment
+### Option B: create the Python 3.13 virtual environment
 
-Use this if `.venv` is missing or damaged:
+Use this if `.venv-py313` is missing. This does not remove an older `.venv` folder.
 
 ```powershell
-cd C:\Users\HP\OneDrive\Desktop\MCGH_Triage_IDSS
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd C:\Users\Yusuf\Documents\Projects\IntelligentDecisionSupportSystem
+py -3.13 -m venv .venv-py313
+.\.venv-py313\Scripts\python.exe -m pip install --upgrade pip
+.\.venv-py313\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 Optional activation:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+.\.venv-py313\Scripts\Activate.ps1
 ```
 
-If PowerShell blocks activation, use the direct `.venv\Scripts\...` commands
+If PowerShell blocks activation, use the direct `.venv-py313\Scripts\...` commands
 above. Alternatively, allow activation only for the current PowerShell
 process:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
+.\.venv-py313\Scripts\Activate.ps1
 ```
 
 The process-scoped setting disappears when that PowerShell window closes.
@@ -178,8 +189,8 @@ the pinned libraries if needed, then starts the application.
 Activate the project virtual environment first:
 
 ```powershell
-cd C:\Users\HP\OneDrive\Desktop\MCGH_Triage_IDSS
-.\.venv\Scripts\Activate.ps1
+cd C:\Users\Yusuf\Documents\Projects\IntelligentDecisionSupportSystem
+.\.venv-py313\Scripts\Activate.ps1
 python -m streamlit run app.py
 ```
 
@@ -192,8 +203,8 @@ python -m streamlit run app.py
 From the project folder:
 
 ```powershell
-cd C:\Users\HP\OneDrive\Desktop\MCGH_Triage_IDSS
-.\.venv\Scripts\streamlit.exe run app.py
+cd C:\Users\Yusuf\Documents\Projects\IntelligentDecisionSupportSystem
+.\.venv-py313\Scripts\streamlit.exe run app.py
 ```
 
 Streamlit normally opens a browser automatically. If it does not, open:
@@ -205,13 +216,13 @@ http://localhost:8501
 To run on another port:
 
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py --server.port=8502
+.\.venv-py313\Scripts\streamlit.exe run app.py --server.port=8502
 ```
 
 To run without opening a browser, useful for testing:
 
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py --server.headless=true --server.port=8502
+.\.venv-py313\Scripts\streamlit.exe run app.py --server.headless=true --server.port=8502
 ```
 
 Stop the running app with `Ctrl+C` in the PowerShell window.
@@ -281,24 +292,25 @@ information`.
 Compile the project files:
 
 ```powershell
-.\.venv\Scripts\python.exe -m py_compile app.py patient_assessment.py inference_engine.py knowledge_base.py storage.py
+.\.venv-py313\Scripts\python.exe -m py_compile app.py patient_assessment.py inference_engine.py knowledge_base.py storage.py
 ```
 
 Run the complete test suite:
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv-py313\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The current project test suite contains 16 tests covering rule evaluation,
-validation, assessment persistence, review history, CSV storage, and existing
-workflows.
+Run the suite with `.venv-py313` so the application and the tests use the same
+interpreter. The tests cover rule evaluation, the shared knowledge base,
+validation, assessment persistence, professional review, CSV storage, and the
+pinned Python environment.
 
 Check the installed versions:
 
 ```powershell
-.\.venv\Scripts\python.exe --version
-.\.venv\Scripts\streamlit.exe version
+.\.venv-py313\Scripts\python.exe --version
+.\.venv-py313\Scripts\streamlit.exe version
 ```
 
 ## Common problems
@@ -308,7 +320,7 @@ Check the installed versions:
 Use the project executable instead of the global command:
 
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py
+.\.venv-py313\Scripts\streamlit.exe run app.py
 ```
 
 ### A package is missing
@@ -316,7 +328,7 @@ Use the project executable instead of the global command:
 Reinstall the pinned requirements:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv-py313\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ### The browser shows an old page or old error
@@ -326,7 +338,7 @@ Reinstall the pinned requirements:
 3. Refresh the browser page.
 
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py
+.\.venv-py313\Scripts\streamlit.exe run app.py
 ```
 
 ### The port is already in use
@@ -334,7 +346,7 @@ Reinstall the pinned requirements:
 Run on another port:
 
 ```powershell
-.\.venv\Scripts\streamlit.exe run app.py --server.port=8502
+.\.venv-py313\Scripts\streamlit.exe run app.py --server.port=8502
 ```
 
 ### A patient review is not visible

@@ -1,4 +1,4 @@
-"""Deterministic assessment of a source-linked subset of WHO adult IITT criteria."""
+"""Deterministic assessment of the rules defined in the knowledge base."""
 
 from dataclasses import dataclass
 from math import isfinite
@@ -8,13 +8,16 @@ from knowledge_base import (
     IITT_URL,
     KNOWLEDGE_BASE,
     KNOWLEDGE_BASE_VERSION,
+    RULES_BY_ID,
+    HeartRateOutside,
+    SignPresent,
 )
 
 
 RED_SIGNS = {
-    "R01": "Unresponsive",
-    "R02": "Stridor",
-    "R03": "Heavy bleeding",
+    rule.predicate.sign_id: rule.predicate.label
+    for rule in KNOWLEDGE_BASE
+    if rule.active and isinstance(rule.predicate, SignPresent)
 }
 
 
@@ -39,12 +42,35 @@ class Decision:
     professional_review_required: bool = True
 
 
-def _red_priority() -> str:
-    return "High acuity resuscitation area (simulation)"
+def unknown_observations(assessment: Assessment) -> tuple[str, ...]:
+    """List supported observations that were not supplied. Unknown is not absence."""
+    missing: list[str] = []
+    for rule in KNOWLEDGE_BASE:
+        if not rule.active:
+            continue
+        predicate = rule.predicate
+        if isinstance(predicate, SignPresent) and assessment.signs.get(predicate.sign_id) is None:
+            missing.append(predicate.label)
+        elif isinstance(predicate, HeartRateOutside) and assessment.heart_rate is None:
+            missing.append(predicate.label)
+    if assessment.clinical_concern is None:
+        missing.append("Clinical concern")
+    return tuple(missing)
+
+
+def _matched_rules(assessment: Assessment) -> dict[str, str]:
+    matches: dict[str, str] = {}
+    for rule in KNOWLEDGE_BASE:
+        if not rule.active:
+            continue
+        message = rule.predicate.match_explanation(assessment.signs, assessment.heart_rate)
+        if message:
+            matches[rule.rule_id] = message
+    return matches
 
 
 def evaluate(assessment: Assessment) -> Decision:
-    """Evaluate only the demonstrated rules; never down-triage a patient."""
+    """Evaluate the knowledge-base rules; never down-triage a patient."""
     age = assessment.age
     if age is None:
         return Decision(
@@ -74,43 +100,38 @@ def evaluate(assessment: Assessment) -> Decision:
     if rate is not None and (type(rate) not in (int, float) or not isfinite(rate) or rate <= 0):
         raise ValueError("Heart rate must be a finite positive number in beats per minute.")
 
-    matches = {
-        rule_id: f"{label} was marked present."
-        for rule_id, label in RED_SIGNS.items()
-        if assessment.signs[rule_id] is True
-    }
-    if rate is not None and (rate < 50 or rate > 150):
-        matches["R04"] = f"Heart rate {rate:g} bpm meets the red criterion (<50 or >150 bpm)."
-
+    matches = _matched_rules(assessment)
+    missing = unknown_observations(assessment)
     if matches:
+        priority = RULES_BY_ID[next(iter(matches))].priority_outcome
         return Decision(
             "Red criterion matched (simulation)",
             tuple(matches.values()),
             "Step 1",
             tuple(matches),
-            suggested_priority=_red_priority(),
+            suggested_priority=priority,
+            missing_information=missing,
             professional_review_required=True,
         )
 
     if assessment.clinical_concern is True:
+        reasons = ["Clinical concern was flagged. The prototype uses it as a referral safeguard; this is not an additional WHO rule."]
+        if missing:
+            reasons.append("Missing observations: " + ", ".join(missing) + ".")
         return Decision(
             "Professional review required",
-            ("Clinical concern was flagged. The prototype uses it as a referral safeguard; this is not an additional WHO rule.",),
+            tuple(reasons),
             "Step 3 (clinical concern), plus prototype safeguard",
             suggested_priority="Professional review required",
+            missing_information=missing,
         )
 
-    missing = [label for rule_id, label in RED_SIGNS.items() if assessment.signs[rule_id] is None]
-    if rate is None:
-        missing.append("Heart rate")
-    if assessment.clinical_concern is None:
-        missing.append("Clinical concern")
     if missing:
         return Decision(
             "Insufficient information",
             tuple(f"{label} is unknown." for label in missing),
             "Step 1 (selected criteria), plus prototype completeness check",
-            missing_information=tuple(missing),
+            missing_information=missing,
         )
 
     return Decision(

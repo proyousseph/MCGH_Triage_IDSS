@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from inference_engine import Assessment, IITT_TITLE, RED_SIGNS, evaluate
+from knowledge_base import KNOWLEDGE_BASE, SignPresent
 from storage import StorageError, next_id
 
 RESPONSES = {"Unknown / not assessed": None, "Yes": True, "No": False}
@@ -66,12 +67,76 @@ def _assessment_row(assessment_id: str, patient_id: str, age: int | None, signs:
     }
 
 
+def _display_text(value: object, fallback: str = "Unknown / not assessed") -> str:
+    if value is None or (not isinstance(value, (list, dict)) and pd.isna(value)):
+        return fallback
+    text = str(value).strip()
+    return fallback if text == "" or text.lower() == "nan" else text
+
+
+def _observation_table(data: dict[str, object]) -> pd.DataFrame:
+    observations = []
+    responses = []
+    for rule in KNOWLEDGE_BASE:
+        if isinstance(rule.predicate, SignPresent):
+            observations.append(rule.predicate.label)
+            responses.append(_display_text(data.get(rule.predicate.storage_field)))
+    observations.append("Heart rate")
+    responses.append(_display_text(data.get("heart_rate")))
+    observations.append("Clinical concern")
+    responses.append(_display_text(data.get("clinical_concern")))
+    return pd.DataFrame({"Observation": observations, "Recorded response": responses}).astype(str)
+
+
+def decision_comparison(
+    record: pd.Series | dict[str, object],
+    reviews: pd.DataFrame,
+    patient_assessments: pd.DataFrame,
+) -> dict[str, object]:
+    """Separate this assessment's system recommendation from its own professional decision."""
+    data = record.to_dict() if isinstance(record, pd.Series) else dict(record)
+    assessment_id = str(data.get("assessment_id", "")).strip()
+    patient_id = str(data.get("patient_id", "")).strip()
+    same = reviews.iloc[0:0]
+    if reviews is not None and not reviews.empty and "assessment_id" in reviews.columns:
+        same = reviews[reviews["assessment_id"].astype(str).str.strip().eq(assessment_id)]
+    latest = None if same.empty else same.iloc[-1].to_dict()
+    earlier = same.iloc[:-1] if len(same) > 1 else same.iloc[0:0]
+
+    history = patient_assessments if patient_assessments is not None else pd.DataFrame()
+    if not history.empty and assessment_id and assessment_id not in set(history["assessment_id"].astype(str)):
+        history = pd.concat([history, pd.DataFrame([data])], ignore_index=True)
+    elif history.empty and assessment_id:
+        history = pd.DataFrame([data])
+    patient_rows = history[history["patient_id"].astype(str).str.strip().eq(patient_id)].copy() if not history.empty else history
+    latest_assessment_id = assessment_id
+    if not patient_rows.empty:
+        patient_rows["_time"] = pd.to_datetime(patient_rows["assessment_time"], errors="coerce")
+        patient_rows["_order"] = range(len(patient_rows))
+        patient_rows = patient_rows.sort_values(["_time", "_order"], na_position="first", kind="mergesort")
+        latest_assessment_id = str(patient_rows.iloc[-1]["assessment_id"]).strip()
+    reviewed_ids = set()
+    if reviews is not None and not reviews.empty and "assessment_id" in reviews.columns:
+        reviewed_ids = set(reviews["assessment_id"].astype(str).str.strip())
+    previous = reviews.iloc[0:0]
+    if reviews is not None and not reviews.empty and not patient_rows.empty:
+        other_ids = [str(value).strip() for value in patient_rows["assessment_id"] if str(value).strip() != assessment_id]
+        previous = reviews[reviews["assessment_id"].astype(str).str.strip().isin(other_ids)]
+    return {
+        "assessment_id": assessment_id,
+        "system_outcome": _display_text(data.get("outcome"), "Insufficient information"),
+        "system_priority": _display_text(data.get("suggested_priority"), "No supported recommendation"),
+        "latest_review": latest,
+        "earlier_reviews": earlier,
+        "latest_assessment_id": latest_assessment_id,
+        "latest_assessment_pending": latest_assessment_id not in reviewed_ids,
+        "previous_assessment_reviews": previous,
+    }
+
+
 def _render_result(record: pd.Series | dict[str, object], *, title: str = "Assessment result") -> None:
     data = record.to_dict() if isinstance(record, pd.Series) else record
-    outcome = str(data.get("outcome", "Insufficient information"))
-    heart_rate = data.get("heart_rate")
-    if heart_rate is None or pd.isna(heart_rate) or str(heart_rate).strip() == "":
-        heart_rate = "Unknown / not assessed"
+    outcome = _display_text(data.get("outcome"), "Insufficient information")
     if outcome.startswith("Red"):
         st.error(outcome, icon=":material/priority_high:")
     elif outcome == "Insufficient information":
@@ -82,27 +147,37 @@ def _render_result(record: pd.Series | dict[str, object], *, title: str = "Asses
 
     with st.container(border=True):
         st.markdown(f"### {title}")
-        assessed = pd.DataFrame(
-            {
-                "Observation": ["Unresponsive", "Stridor", "Heavy bleeding", "Heart rate", "Clinical concern"],
-                "Recorded response": [
-                    data.get("unresponsive", "Unknown / not assessed"),
-                    data.get("stridor", "Unknown / not assessed"),
-                    data.get("heavy_bleeding", "Unknown / not assessed"),
-                    heart_rate,
-                    data.get("clinical_concern", "Unknown / not assessed"),
-                ],
-            }
-        ).astype(str)
-        st.dataframe(assessed, hide_index=True, width="stretch", alt="Assessment observations used by the decision-support result")
-        st.markdown(f"**Suggested priority:** {data.get('suggested_priority', 'No supported recommendation')}")
+        st.caption("System-generated recommendation. A professional decision, when one exists, is shown separately.")
+        identity_fields = (
+            ("Patient ID", _display_text(data.get("patient_id"), "Unavailable")),
+            ("Assessment ID", _display_text(data.get("assessment_id"), "Unavailable")),
+            ("Assessment time", _display_text(data.get("assessment_time"), "Unavailable")),
+            ("Review status", _display_text(data.get("record_status"), "Awaiting professional review")),
+        )
+        identity_left, identity_right = st.columns(2)
+        for column, fields in ((identity_left, identity_fields[:2]), (identity_right, identity_fields[2:])):
+            with column:
+                for label, value in fields:
+                    with st.container(border=True):
+                        st.caption(label)
+                        st.markdown(value)
+        st.dataframe(_observation_table(data), hide_index=True, width="stretch", alt="Assessment observations used by the decision-support result")
+        st.markdown("**System-generated recommendation**")
+        st.markdown(f"**Suggested priority:** {_display_text(data.get('suggested_priority'), 'No supported recommendation')}")
+        rule_ids = ", ".join(_json_list(str(data.get("rule_ids", "[]")))) or "none"
+        st.markdown(f"**Matched rule identifiers:** {rule_ids}")
         st.markdown("**Why this result was returned**")
         for reason in _json_list(str(data.get("explanation", "[]"))):
             st.markdown(f"- {reason}")
-        rule_ids = ", ".join(_json_list(str(data.get("rule_ids", "[]")))) or "none"
-        st.caption(f"Matched rule IDs: {rule_ids}")
-        st.caption(f"Knowledge base: {data.get('knowledge_base_version', '')} · Source section: {data.get('source_section', '')}")
-        st.markdown(f"Source reference: [{IITT_TITLE}]({data.get('source_url', '')})")
+        missing = _json_list(str(data.get("missing_information", "[]")))
+        if missing:
+            st.warning("Missing information: " + ", ".join(missing), icon=":material/help:")
+            st.markdown("**Missing information:** " + ", ".join(missing))
+        else:
+            st.markdown("**Missing information:** none recorded for the supported observations")
+        st.markdown(f"**Rule version:** {_display_text(data.get('knowledge_base_version'), 'Unavailable')}")
+        st.caption(f"Knowledge source section: {_display_text(data.get('source_section'), 'Unavailable')}")
+        st.markdown(f"Knowledge source: [{IITT_TITLE}]({data.get('source_url', '')})")
 
 
 def _render_professional_registration(
@@ -138,22 +213,68 @@ def _render_professional_registration(
         st.rerun()
 
 
+def _render_decision_comparison(
+    record: pd.Series | dict[str, object],
+    review_history: pd.DataFrame,
+    patient_assessments: pd.DataFrame,
+) -> None:
+    view = decision_comparison(record, review_history, patient_assessments)
+    st.markdown("### Recommendation and professional decision")
+    system_column, professional_column = st.columns(2)
+    with system_column:
+        with st.container(border=True):
+            st.markdown("**Original system recommendation**")
+            st.markdown(f"Outcome: {view['system_outcome']}")
+            st.markdown(f"Suggested priority: {view['system_priority']}")
+            st.caption(f"Assessment {view['assessment_id']}")
+    with professional_column:
+        with st.container(border=True):
+            st.markdown("**Professional decision for this assessment**")
+            latest = view["latest_review"]
+            if latest is None:
+                st.warning("Awaiting professional review", icon=":material/hourglass_empty:")
+                st.markdown("No professional decision has been saved for this assessment.")
+            else:
+                st.markdown(f"Action: {latest.get('review_action', '')}")
+                st.markdown(f"Final recorded priority: {latest.get('final_priority', '')}")
+                st.markdown(f"Professional rationale: {latest.get('review_comment', '')}")
+                st.caption(f"Attributed reviewer: {latest.get('reviewer_id', '')}")
+                st.caption(f"Review timestamp: {latest.get('review_time', '')}")
+            st.caption("Reviewer attribution records the profile selected in this simulation. It does not authenticate a person.")
+    if view["latest_assessment_pending"] and view["latest_assessment_id"] == view["assessment_id"]:
+        st.info(f"The latest assessment {view['assessment_id']} is awaiting professional review.", icon=":material/pending:")
+    elif view["latest_assessment_pending"]:
+        st.info(
+            f"The latest assessment {view['latest_assessment_id']} is awaiting professional review. The professional decision shown here belongs to {view['assessment_id']} and is not the decision for the latest assessment.",
+            icon=":material/pending:",
+        )
+    previous = view["previous_assessment_reviews"]
+    if previous is not None and not previous.empty:
+        st.markdown("### Previous professional decisions")
+        st.markdown("Previous professional decisions belong to other assessments and are not the decision for this assessment.")
+        st.caption("These decisions belong to other assessments for this patient. They are not the decision for the assessment shown above.")
+        st.dataframe(previous, hide_index=True, width="stretch", alt="Professional decisions saved for earlier assessments of this patient")
+    earlier = view["earlier_reviews"]
+    if earlier is not None and not earlier.empty:
+        st.markdown("### Earlier reviews of this assessment")
+        st.caption("The latest professional decision for this assessment is shown above. Earlier saved reviews remain in this history.")
+        st.dataframe(earlier, hide_index=True, width="stretch", alt="Earlier professional reviews of this same assessment")
+
+
 def _render_review_panel(
     record: pd.Series | dict[str, object],
     review_history: pd.DataFrame,
     save_review: Callable[[dict[str, object]], str],
     professionals: pd.DataFrame | None = None,
     save_professionals: Callable[[pd.DataFrame], None] | None = None,
+    patient_assessments: pd.DataFrame | None = None,
 ) -> None:
     data = record.to_dict() if isinstance(record, pd.Series) else record
     assessment_id = str(data.get("assessment_id", ""))
-    prior = review_history[review_history["assessment_id"].astype(str).eq(assessment_id)] if not review_history.empty else review_history
-    if not prior.empty:
-        st.markdown("### Previous professional decisions")
-        st.dataframe(prior, hide_index=True, width="stretch", alt="Previous professional review decisions for this assessment")
+    _render_decision_comparison(record, review_history, patient_assessments if patient_assessments is not None else pd.DataFrame())
 
     st.markdown("### Professional review")
-    st.caption("This simulated review records a human decision separately from the original system recommendation.")
+    st.caption("This simulated review records a human decision separately from the original system recommendation. Selecting a reviewer attributes the record. It does not authenticate the person.")
     if professionals is None:
         professionals = pd.DataFrame(columns=["professional_id", "full_name", "role", "department", "registration_time", "status"])
     if save_professionals is not None:
@@ -252,14 +373,26 @@ def render_patient_assessment(
     history_choice = "New assessment"
     if not patient_history.empty:
         history_options = ["New assessment"] + patient_history["assessment_id"].astype(str).tolist()[::-1]
-        history_choice = st.radio(
-            "Assessment history",
-            history_options,
-            index=1,
-            horizontal=True,
-            key=f"history_{selected}",
-            help="The latest saved assessment is shown automatically. Select New assessment to evaluate this patient again.",
-        )
+        history_key = f"history_{selected}"
+        requested_history = st.session_state.get(history_key)
+        if requested_history not in history_options:
+            st.session_state.pop(history_key, None)
+            history_choice = st.radio(
+                "Assessment history",
+                history_options,
+                index=1,
+                horizontal=True,
+                key=history_key,
+                help="The latest saved assessment is shown automatically. Select New assessment to evaluate this patient again.",
+            )
+        else:
+            history_choice = st.radio(
+                "Assessment history",
+                history_options,
+                horizontal=True,
+                key=history_key,
+                help="The latest saved assessment is shown automatically. Select New assessment to evaluate this patient again.",
+            )
 
     signs = dict.fromkeys(RED_SIGNS)
     rate = None
@@ -292,12 +425,12 @@ def render_patient_assessment(
         result_record["assessment_id"] = save_assessment(result_record)
         st.success(f"Assessment {result_record['assessment_id']} was saved to the simulated history.", icon=":material/save:")
         _render_result(result_record)
-        _render_review_panel(result_record, review_history, save_review, professionals, save_professionals)
+        _render_review_panel(result_record, review_history, save_review, professionals, save_professionals, patient_history)
         return
 
     if history_choice != "New assessment":
         previous = patient_history[patient_history["assessment_id"].astype(str).eq(history_choice)].iloc[0]
         _render_result(previous, title="Saved assessment")
-        _render_review_panel(previous, review_history, save_review, professionals, save_professionals)
+        _render_review_panel(previous, review_history, save_review, professionals, save_professionals, patient_history)
     else:
         st.info("Submit the assessment to save a source-linked result that can be reopened and reviewed later.", icon=":material/history:")

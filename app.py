@@ -3,20 +3,27 @@ import streamlit as st
 from datetime import datetime
 from pathlib import Path
 import importlib
+import os
 
+import knowledge_base as knowledge_base_module
 import storage as storage_module
 import inference_engine as inference_engine_module
 import patient_assessment as patient_assessment_module
+import review_queue as review_queue_module
+import analytics as analytics_module
 
-# Streamlit keeps imported modules across reruns. Reload local modules before
-# binding the names this file uses, so a changed storage module is visible.
+# Streamlit keeps imported modules across reruns. Reload the knowledge base
+# before the engine that executes it, then the pages that display it.
 # Keep the original StorageError class so a reload does not break except clauses.
+knowledge_base_module = importlib.reload(knowledge_base_module)
 _storage_error = getattr(storage_module, "StorageError", None)
 storage_module = importlib.reload(storage_module)
 if _storage_error is not None:
     storage_module.StorageError = _storage_error
 inference_engine_module = importlib.reload(inference_engine_module)
 patient_assessment_module = importlib.reload(patient_assessment_module)
+review_queue_module = importlib.reload(review_queue_module)
+analytics_module = importlib.reload(analytics_module)
 
 from knowledge_base import KNOWLEDGE_BASE
 from storage import (
@@ -58,7 +65,8 @@ C = {
 }
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+_data_override = os.environ.get("MCGH_DATA_DIR", "").strip()
+DATA_DIR = Path(_data_override) if _data_override else BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 CSV_FILE = DATA_DIR / "patients.csv"
 ASSESSMENT_FILE = DATA_DIR / "assessments.csv"
@@ -179,6 +187,16 @@ def _open_registered_assessment() -> None:
         st.session_state["assessment_patient"] = patient_id
 
 
+def _open_queued_assessment(patient_id: str, assessment_id: str) -> None:
+    st.session_state["navigation"] = "Patient Assessment"
+    st.session_state["assessment_patient"] = patient_id
+    st.session_state[f"history_{patient_id}"] = assessment_id
+
+
+def _open_page(page_name: str) -> None:
+    st.session_state["navigation"] = page_name
+
+
 st.markdown(
     f"""
     <style>
@@ -212,10 +230,10 @@ st.markdown(
     label[data-testid="stMetricLabel"] div[data-testid="stMarkdownContainer"] {{ white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }}
     label[data-testid="stMetricLabel"] p {{ white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; }}
     div[data-testid="stMetric"] [data-testid="stMetricValue"] {{ color: var(--mcgh-text); font-weight: 800; }}
-    .st-key-dashboard_kpis {{ margin: .25rem 0 1.8rem; }}
-    .st-key-dashboard_kpis div[data-testid="stMetric"] {{ background: {C["kpi_surface"]}; border-color: {C["kpi_border"]}; box-shadow: 0 8px 18px rgba(16, 42, 67, .12); min-height: 108px; }}
-    .st-key-dashboard_kpis [data-testid="stMetricLabel"], .st-key-dashboard_kpis [data-testid="stMetricLabel"] *, .st-key-dashboard_kpis [data-testid="stMetricDelta"], .st-key-dashboard_kpis [data-testid="stMetricDelta"] * {{ color: {C["kpi_muted"]} !important; }}
-    .st-key-dashboard_kpis [data-testid="stMetricValue"], .st-key-dashboard_kpis [data-testid="stMetricValue"] * {{ color: {C["kpi_text"]} !important; }}
+    .st-key-dashboard_kpis, .st-key-queue_kpis {{ margin: .25rem 0 1.8rem; }}
+    .st-key-dashboard_kpis div[data-testid="stMetric"], .st-key-queue_kpis div[data-testid="stMetric"] {{ background: {C["kpi_surface"]}; border-color: {C["kpi_border"]}; box-shadow: 0 8px 18px rgba(16, 42, 67, .12); min-height: 108px; }}
+    .st-key-dashboard_kpis [data-testid="stMetricLabel"], .st-key-dashboard_kpis [data-testid="stMetricLabel"] *, .st-key-dashboard_kpis [data-testid="stMetricDelta"], .st-key-dashboard_kpis [data-testid="stMetricDelta"] *, .st-key-queue_kpis [data-testid="stMetricLabel"], .st-key-queue_kpis [data-testid="stMetricLabel"] *, .st-key-queue_kpis [data-testid="stMetricDelta"], .st-key-queue_kpis [data-testid="stMetricDelta"] * {{ color: {C["kpi_muted"]} !important; }}
+    .st-key-dashboard_kpis [data-testid="stMetricValue"], .st-key-dashboard_kpis [data-testid="stMetricValue"] *, .st-key-queue_kpis [data-testid="stMetricValue"], .st-key-queue_kpis [data-testid="stMetricValue"] * {{ color: {C["kpi_text"]} !important; }}
     div[data-testid="stDataFrame"] {{ background: var(--mcgh-surface); border: 1px solid var(--mcgh-border); border-radius: 10px; overflow: hidden; }}
     .stTextInput input, .stNumberInput input, .stTextArea textarea {{ background: #fff !important; color: var(--mcgh-text) !important; border: 1px solid var(--mcgh-border) !important; border-radius: 8px !important; }}
     div[data-baseweb="select"] > div {{ background: #fff !important; color: var(--mcgh-text) !important; border-color: var(--mcgh-border) !important; border-radius: 8px !important; }}
@@ -243,7 +261,7 @@ with st.sidebar:
     st.divider()
     page = st.radio(
         "Navigation",
-        ["Dashboard", "Patient Registration", "Patient Assessment", "Patient Records", "About the System"],
+        ["Dashboard", "Patient Registration", "Patient Assessment", "Professional Review Queue", "Patient Records", "Analytics & Decision Support", "About the System"],
         label_visibility="visible",
         key="navigation",
     )
@@ -265,7 +283,9 @@ PAGE_HEADERS = {
     "Dashboard": ("Patient triage management", "Organising simulated patient information and supporting transparent prioritisation workflows."),
     "Patient Registration": ("Patient registration", "Create a simulated patient record for the assessment workflow."),
     "Patient Assessment": ("Patient assessment", "Review a registered simulated patient and save a source-linked result."),
+    "Professional Review Queue": ("Professional review queue", "Review the latest simulated assessment awaiting a professional decision."),
     "Patient Records": ("Patient records and history", "Search registrations, inspect saved assessments, and review decisions."),
+    "Analytics & Decision Support": ("Analytics and decision support", "Inspect simulated activity, review decisions, and information completeness."),
     "About the System": ("About the system", "Understand the project purpose, technique, capabilities, and limitations."),
 }
 page_title, page_subtitle = PAGE_HEADERS[page]
@@ -279,18 +299,27 @@ st.warning(
 
 if page == "Dashboard":
     st.subheader("Operations overview")
-    reviewed_ids = set(reviews["assessment_id"].astype(str)) if not reviews.empty else set()
-    completed = len(assessments)
-    awaiting = int((~assessments["assessment_id"].astype(str).isin(reviewed_ids)).sum()) if completed else 0
-    reviewed = completed - awaiting
-    not_assessed = max(len(patients) - completed, 0)
+    figures = analytics_module.dashboard_figures(patients, assessments, reviews)
+    registered = figures["registered_patients"]
+    completed = figures["total_assessments"]
+    awaiting = figures["all_pending_assessments"]
+    reviewed = figures["reviewed_assessments"]
+    latest_pending = figures["latest_pending_assessments"]
+    older_pending = figures["older_pending_assessments"]
 
     with st.container(key="dashboard_kpis"):
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Registered patients", f"{len(patients):,}", border=True)
-        k2.metric("Assessments completed", f"{completed:,}", border=True)
-        k3.metric("Awaiting review", f"{awaiting:,}", border=True)
-        k4.metric("Reviewed", f"{reviewed:,}", border=True)
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Registered patients", f"{registered:,}", help="Registration rows. This is not an assessment count.", border=True)
+        k2.metric("Total assessments", f"{completed:,}", help="Every saved assessment row, including older assessments.", border=True)
+        k3.metric("Reviewed assessments", f"{reviewed:,}", help="Saved assessments with a review that cites both the assessment ID and the same patient ID. A review that cites only one ID does not count.", border=True)
+        k4, k5, k6 = st.columns(3)
+        k4.metric("All assessments awaiting review", f"{awaiting:,}", help="Saved assessment rows with no valid review, including older assessments and rows that cannot be matched.", border=True)
+        k5.metric("Latest assessments awaiting review", f"{latest_pending:,}", help="Patients whose latest assessment has no valid review. This is the Professional Review Queue population.", border=True)
+        k6.metric("Older pending assessments", f"{older_pending:,}", help="Pending assessments that are not the patient's latest assessment. They stay in history and are excluded from the Review Queue.", border=True)
+    nav_registration, nav_queue, nav_analytics = st.columns(3)
+    nav_registration.button("Open Patient Registration", on_click=_open_page, args=("Patient Registration",), width="stretch", icon=":material/person_add:")
+    nav_queue.button("Open Professional Review Queue", on_click=_open_page, args=("Professional Review Queue",), width="stretch", icon=":material/queue:")
+    nav_analytics.button("Open Analytics & Decision Support", on_click=_open_page, args=("Analytics & Decision Support",), width="stretch", icon=":material/analytics:")
 
     left, right = st.columns([1.6, 1], gap="large")
     with left:
@@ -324,19 +353,6 @@ if page == "Dashboard":
             review_counts = pd.DataFrame({"Review status": ["Awaiting review", "Reviewed"], "Records": [awaiting, reviewed]})
             st.bar_chart(review_counts, x="Review status", y="Records", color=C["primary"], height=200, horizontal=True, alt="Horizontal bar chart showing assessment review status")
 
-    st.markdown("### Priority distribution")
-    supported = assessments[~assessments["suggested_priority"].isin(["", "No supported recommendation", "Not assessed"])] if not assessments.empty else assessments
-    if supported.empty:
-        st.info("Priority distribution will appear only after supported assessment outputs are recorded.", icon=":material/insights:")
-    else:
-        priority_labels = {
-            "High acuity resuscitation area (simulation)": "High acuity",
-            "Professional review required": "Professional review",
-            "No supported recommendation": "No recommendation",
-        }
-        priority_counts = supported["suggested_priority"].map(priority_labels).fillna(supported["suggested_priority"]).value_counts().rename("Records").rename_axis("Priority").reset_index()
-        st.bar_chart(priority_counts, x="Priority", y="Records", color=C["primary"], height=190, horizontal=True, alt="Horizontal bar chart showing supported suggested priority distribution")
-
     st.markdown("### System information")
     a, b = st.columns(2)
     with a:
@@ -344,6 +360,7 @@ if page == "Dashboard":
     with b:
         st.markdown('<div class="info-panel"><div class="section-label">Decision traceability</div><strong>Source-linked and reviewable</strong><br><span class="muted-text">Each saved assessment keeps its original result, rule IDs, explanation and source reference.</span></div>', unsafe_allow_html=True)
     st.caption("Dashboard indicators describe saved simulated records. They are not clinical performance measures.")
+    st.caption("Registered patients counts registration rows. Total assessments, Reviewed assessments, and All assessments awaiting review count every saved assessment row. A review is valid only when it cites both the assessment ID and the same patient ID. This corrects the earlier rule that counted a review citing the assessment ID alone. Latest assessments awaiting review is the Professional Review Queue population. Older pending assessments remain in history and are excluded from that queue. Outcome distributions are on Analytics & Decision Support.")
 
 elif page == "Patient Registration":
     notice = str(st.session_state.get("registration_notice", "")).strip()
@@ -383,6 +400,12 @@ elif page == "Patient Assessment":
         professionals,
         save_professionals,
     )
+
+elif page == "Professional Review Queue":
+    review_queue_module.render_review_queue(assessments, reviews, _open_queued_assessment)
+
+elif page == "Analytics & Decision Support":
+    analytics_module.render_analytics(patients, assessments, reviews, _open_page)
 
 elif page == "Patient Records":
     st.caption("Search registration records, inspect saved assessment history and export one simulated dataset at a time.")
@@ -447,7 +470,7 @@ elif page == "About the System":
             st.write("A deterministic rule-based expert system demonstrates a source-linked subset of WHO adult IITT criteria for simulated patients aged 12 and older.")
         with st.container(border=True):
             st.markdown("### Current capabilities")
-            st.markdown("- Simulated registration and local CSV storage\n- Persistent assessment history\n- Explainable source-linked recommendations\n- Simulated professional acceptance and override history\n- Search, filtering and dataset-specific CSV export")
+            st.markdown("- Simulated registration and local CSV storage\n- Persistent assessment history\n- Explainable source-linked recommendations\n- Simulated professional acceptance and override history\n- Review queue for the latest unreviewed assessment of each patient\n- Administrative analytics with documented populations and denominators\n- Search, filtering and dataset-specific CSV export")
     with c2:
         with st.container(border=True):
             st.markdown("### Scope")
@@ -459,15 +482,17 @@ elif page == "About the System":
     st.markdown("### Structured knowledge base")
     knowledge_frame = pd.DataFrame([{
         "Rule ID": rule.rule_id,
+        "Name": rule.name,
         "Description": rule.description,
         "Condition": rule.condition,
-        "Priority outcome": rule.priority_outcome,
-        "Source section": rule.source_section,
+        "Expected outcome": rule.priority_outcome,
+        "Explanation": rule.explanation,
+        "Source": rule.source_reference,
         "Version": rule.version,
         "Active": rule.active,
     } for rule in KNOWLEDGE_BASE])
     st.dataframe(knowledge_frame, hide_index=True, width="stretch", alt="Structured source-linked knowledge base rules")
-    st.caption("The clinical source is the WHO Interagency Integrated Triage Tool adult chart. The prototype safeguard for clinical concern is labelled separately and is not represented as an additional WHO rule.")
+    st.caption("The inference engine evaluates these rule definitions directly. Each condition text is stored with its executable predicate, source, and version. Clinical concern remains a prototype referral safeguard and is not an additional WHO rule.")
 
 st.divider()
 st.caption("MCGH Patient Triage IDSS · Academic prototype · Simulated data only · 2026")
