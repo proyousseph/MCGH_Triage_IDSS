@@ -35,10 +35,12 @@ The pages are:
 4. **Professional Review Queue** - lists the latest unreviewed assessment for
    each patient and opens that assessment for the existing professional review.
    This is an academic administration workflow, not clinical scheduling.
-5. **Patient Records** - searches, filters, displays history, and exports CSVs.
+5. **Patient Records** - searches registrations, names the actual latest
+   assessment, and shows the assessment and review timeline.
 6. **Analytics & Decision Support** - calculates documented activity, outcome,
-   review, completeness, and administrative timing indicators. Filters do not
-   redefine the registration count.
+   review, completeness, and administrative timing indicators, and compares
+   the original suggestion with the latest professional decision. Filters do not
+   redefine the registration count or the patient's current assessment.
 7. **About the System** - explains the purpose, technique, capabilities, and
    limitations.
 

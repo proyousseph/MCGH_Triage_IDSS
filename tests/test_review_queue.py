@@ -13,6 +13,7 @@ from review_queue import (
     ALL_OUTCOMES,
     DEFAULT_SORT,
     MISSING_NONE,
+    MISSING_UNKNOWN,
     MISSING_RECORDED,
     PENDING_STATUS,
     SORT_LONGEST_WAIT,
@@ -147,7 +148,7 @@ class QueueEligibilityTests(unittest.TestCase):
             row(assessment_id="MCGH-A-005", patient_id="MCGH-002", assessment_time="2026-11-29 09:30:00"),
             row(assessment_id="MCGH-A-005", patient_id="MCGH-003", assessment_time="2026-11-29 09:40:00"),
         ), pd.DataFrame(), NOW)
-        self.assertEqual(sorted(queued["assessment_id"].tolist()), ["MCGH-A-002", "MCGH-A-005"])
+        self.assertEqual(queued["assessment_id"].tolist(), ["MCGH-A-002"])
         self.assertEqual(queued["patient_id"].nunique(), len(queued))
 
     def test_dashboard_style_count_includes_older_rows_the_queue_omits(self):
@@ -210,7 +211,8 @@ class QueuePresentationTests(unittest.TestCase):
     def test_missing_information_labels(self):
         self.assertEqual(missing_information_status("[]"), MISSING_NONE)
         self.assertEqual(missing_information_status('["Heart rate"]'), MISSING_RECORDED)
-        self.assertEqual(missing_information_status(""), MISSING_NONE)
+        self.assertEqual(missing_information_status(""), MISSING_UNKNOWN)
+        self.assertEqual(missing_information_status("not-json"), MISSING_UNKNOWN)
         self.assertIn(ALL_OUTCOMES, (ALL_OUTCOMES, ALL_MISSING))
 
 

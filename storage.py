@@ -135,11 +135,10 @@ def project_registration_summary(
     if patients.empty or assessments.empty:
         return patients
     patients = patients.copy()
-    assessed = assessments.copy()
-    assessed["_time"] = pd.to_datetime(assessed["assessment_time"], errors="coerce")
-    assessed["_order"] = range(len(assessed))
-    assessed = assessed.sort_values(["_time", "_order"], na_position="first", kind="mergesort")
-    latest = assessed.drop_duplicates("patient_id", keep="last")
+    from record_quality import latest_assessments
+    latest = latest_assessments(assessments)
+    if latest.empty:
+        return patients
     reviewed_pairs = valid_review_pairs(reviews)
     for _, row in latest.iterrows():
         patient_id = _text(row.get("patient_id"))

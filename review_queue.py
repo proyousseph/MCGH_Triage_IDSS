@@ -13,14 +13,24 @@ from typing import Callable
 import pandas as pd
 import streamlit as st
 
+from record_quality import (
+    LABEL_COMPLETE,
+    LABEL_MISSING,
+    LABEL_NOT_ASSESSABLE,
+    latest_assessments as resolved_latest_assessments,
+    missing_information_label,
+    population_messages,
+    resolve_assessments,
+)
 from storage import valid_review_pairs
 
 
 PENDING_STATUS = "Awaiting professional review"
 ALL_OUTCOMES = "All outcomes"
 ALL_MISSING = "All missing-information statuses"
-MISSING_RECORDED = "Missing observations recorded"
-MISSING_NONE = "No missing observations recorded"
+MISSING_RECORDED = LABEL_MISSING
+MISSING_NONE = LABEL_COMPLETE
+MISSING_UNKNOWN = LABEL_NOT_ASSESSABLE
 SORT_OLDEST = "Assessment time, oldest first"
 SORT_NEWEST = "Assessment time, newest first"
 SORT_LONGEST_WAIT = "Elapsed time, longest waiting first"
@@ -29,12 +39,14 @@ DEFAULT_SORT = SORT_OLDEST
 SORT_OPTIONS = (SORT_OLDEST, SORT_NEWEST, SORT_LONGEST_WAIT, SORT_SHORTEST_WAIT)
 
 ELIGIBILITY_SUMMARY = (
-    "A row is eligible when it is the latest saved assessment for a patient and "
+    "A row is eligible when it is the patient's actual latest resolved assessment and "
     "no professional review cites both that assessment ID and the same patient ID. "
     "An older review does not review a newer assessment. A review with a mismatched "
-    "patient or assessment ID does not remove the row. Each patient and each "
-    "assessment ID appears at most once. Older assessments that are still pending "
-    "stay in assessment history; they are not deleted, overwritten, or automatically reviewed."
+    "patient or assessment ID does not remove the row. Identical copies of one assessment "
+    "count once. An assessment ID linked to more than one patient, or to conflicting saved "
+    "values, is excluded and reported; the CSV is not changed. Date and outcome filters "
+    "hide queue rows. They do not make an older assessment the current one. Older pending "
+    "assessments stay in history and are not deleted or automatically reviewed."
 )
 
 INDICATOR_SUMMARY = (
@@ -47,13 +59,13 @@ INDICATOR_SUMMARY = (
 )
 
 DASHBOARD_DISTINCTION = (
-    "The Dashboard counts every saved assessment row. A review is valid only when it "
-    "cites both the assessment ID and the same patient ID. This corrects the earlier "
-    "dashboard rule that treated a review as present when it cited the assessment ID "
-    "alone. Dashboard awaiting review still includes older assessments. This queue "
-    "counts one latest assessment per patient and uses the same valid-review pair. "
-    "Patient Records follows the latest assessment. Registration counts are patient "
-    "rows, not assessment rows."
+    "The Dashboard total counts every saved assessment row. Reviewed assessments and "
+    "all assessments awaiting review use the same resolved population as this queue: "
+    "rows with both IDs, one row for an identical duplicate, and no ambiguous assessment ID. "
+    "A review is valid only when it cites both the assessment ID and the same patient ID. "
+    "This queue counts one actual latest assessment per patient. Patient Records uses that "
+    "same current assessment. A blank or malformed missing-information value is "
+    "completeness that cannot be assessed, not a complete record."
 )
 
 
@@ -97,14 +109,8 @@ def _normalize_ids(assessments: pd.DataFrame) -> pd.DataFrame:
 
 
 def latest_assessments(assessments: pd.DataFrame | None) -> pd.DataFrame:
-    """One row per patient: the latest timestamp, then the latest file order."""
-    if assessments is None or assessments.empty or "patient_id" not in assessments.columns:
-        return pd.DataFrame() if assessments is None else assessments.iloc[0:0].copy()
-    ordered = _with_order(_normalize_ids(assessments))
-    if ordered.empty:
-        return ordered.drop(columns=["_time", "_order"], errors="ignore")
-    latest = ordered.drop_duplicates("patient_id", keep="last")
-    return latest.drop(columns=["_time", "_order"])
+    """One resolved row per patient: the latest timestamp, then the latest file order."""
+    return resolved_latest_assessments(assessments)
 
 
 def assessment_is_pending(row: pd.Series, review_pairs: set[tuple[str, str]]) -> bool:
@@ -116,7 +122,7 @@ def assessment_is_pending(row: pd.Series, review_pairs: set[tuple[str, str]]) ->
 
 
 def missing_information_status(value: object) -> str:
-    return MISSING_RECORDED if _json_list(value) else MISSING_NONE
+    return missing_information_label(value)
 
 
 def format_elapsed(assessment_time: object, now: datetime) -> tuple[str, float | None]:
@@ -171,12 +177,11 @@ def build_review_queue(
     pending = latest[latest.apply(lambda row: assessment_is_pending(row, pairs), axis=1)].copy()
     if pending.empty:
         return pd.DataFrame(columns=columns)
-    pending = pending.drop_duplicates("assessment_id", keep="last")
     labels = pending["assessment_time"].map(lambda value: format_elapsed(value, clock))
     pending["elapsed_time"] = [label for label, _seconds in labels]
     pending["elapsed_seconds"] = [seconds for _label, seconds in labels]
     pending["matched_rules"] = pending["rule_ids"].map(_rule_label) if "rule_ids" in pending.columns else "none"
-    pending["missing_information_status"] = pending["missing_information"].map(missing_information_status) if "missing_information" in pending.columns else MISSING_NONE
+    pending["missing_information_status"] = pending["missing_information"].map(missing_information_status) if "missing_information" in pending.columns else MISSING_UNKNOWN
     pending["review_status"] = PENDING_STATUS
     pending["outcome"] = pending["outcome"].map(_text) if "outcome" in pending.columns else ""
     pending["suggested_priority"] = pending["suggested_priority"].map(_text) if "suggested_priority" in pending.columns else ""
@@ -188,11 +193,11 @@ def older_pending_assessments(
     assessments: pd.DataFrame | None,
     reviews: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    """Pending assessments that remain in history because a newer one exists."""
+    """Pending resolved assessments that are not the patient's actual latest assessment."""
     if assessments is None or assessments.empty:
         return pd.DataFrame() if assessments is None else assessments.iloc[0:0].copy()
     pairs = valid_review_pairs(reviews)
-    normalized = _normalize_ids(assessments)
+    normalized = resolve_assessments(assessments).resolved
     if normalized.empty:
         return normalized
     ordered = _with_order(normalized)
@@ -287,6 +292,8 @@ def render_review_queue(
     st.caption(ELIGIBILITY_SUMMARY)
     queue = build_review_queue(assessments, reviews, now)
     older = older_pending_assessments(assessments, reviews)
+    for message in population_messages(resolve_assessments(assessments)):
+        st.warning(message, icon=":material/warning:")
     st.caption(
         f"Older pending assessments kept in history and excluded from this queue: {len(older)}. "
         "This count is not changed by the filters below."
@@ -400,7 +407,7 @@ def _queue_controls(queue: pd.DataFrame) -> tuple[str, str, date | None, date | 
     with filter_middle:
         missing_status = st.selectbox(
             "Missing information status",
-            [ALL_MISSING, MISSING_RECORDED, MISSING_NONE],
+            [ALL_MISSING, MISSING_RECORDED, MISSING_NONE, MISSING_UNKNOWN],
             key="queue_missing",
         )
     with filter_right:

@@ -14,8 +14,18 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from record_quality import (
+    LABEL_COMPLETE,
+    LABEL_MISSING,
+    LABEL_NOT_ASSESSABLE,
+    classify_missing_information,
+    latest_assessments,
+    outside_adult_scope,
+    population_messages,
+    resolve_assessments,
+    text as _text,
+)
 from review_queue import build_review_queue, older_pending_assessments
-from storage import valid_review_pairs
 
 
 NOT_AVAILABLE = "Not available"
@@ -23,9 +33,10 @@ ALL_OUTCOMES = "All outcomes"
 ALL_REVIEW = "All review statuses"
 ALL_RULES = "All rules"
 ALL_MISSING = "All missing-information statuses"
-MISSING_RECORDED = "Missing observations recorded"
-MISSING_NONE = "No missing observations recorded"
-MISSING_UNKNOWN = "Completeness not assessable"
+MISSING_RECORDED = LABEL_MISSING
+MISSING_NONE = LABEL_COMPLETE
+MISSING_UNKNOWN = LABEL_NOT_ASSESSABLE
+DEMONSTRATION_SAMPLE = 30
 REVIEWED = "Reviewed"
 AWAITING = "Awaiting review"
 ACCEPT = "Accept system suggestion"
@@ -36,6 +47,7 @@ FILTER_SCOPE = (
     "The date range limits registration indicators by arrival date and assessment "
     "indicators by assessment date. Outcome, review status, rule, and missing-information "
     "filters apply only to assessment indicators. They do not change the registered-patient count. "
+    "A filter does not change which assessment is a patient's actual latest assessment. "
     "Review Queue totals shown for reconciliation ignore every filter on this page."
 )
 
@@ -152,17 +164,17 @@ METRIC_DICTIONARY = [
     },
     {
         "Indicator": "Latest pending assessments",
-        "Definition": "Patients whose latest assessment in the current view has no valid professional review.",
-        "Numerator": "Latest assessments in the view with no matching review pair.",
+        "Definition": "Actual latest assessments, across all resolved saved records, that remain in the current view and have no valid professional review.",
+        "Numerator": "Current assessments in the view with no matching review pair.",
         "Denominator": "Not a rate.",
         "Data source": "assessments.csv and professional_reviews.csv",
         "Managerial purpose": "Matches the Review Queue when no assessment filter is applied.",
-        "Limitations": "Filters can make this view differ from the queue. The page also states the unfiltered queue count.",
+        "Limitations": "A filter that hides a newer assessment does not turn an older assessment into the current one. The page also states the unfiltered queue count.",
     },
     {
         "Indicator": "Older pending assessments",
-        "Definition": "Pending assessments in the current view that are not the patient's latest assessment.",
-        "Numerator": "Pending assessments excluded because a newer assessment exists in the view.",
+        "Definition": "Pending assessments in the current view that are not the patient's actual latest assessment across all resolved records.",
+        "Numerator": "Pending assessments in the view that are not the patient's current assessment.",
         "Denominator": "Not a rate.",
         "Data source": "assessments.csv and professional_reviews.csv",
         "Managerial purpose": "Shows history that the Review Queue leaves out.",
@@ -297,18 +309,6 @@ METRIC_DICTIONARY = [
 ]
 
 
-def _text(value: object) -> str:
-    if value is None:
-        return ""
-    try:
-        if pd.isna(value):
-            return ""
-    except TypeError:
-        pass
-    text = str(value).strip()
-    return "" if text.lower() == "nan" else text
-
-
 def _parse_list(value: object) -> tuple[str, ...] | None:
     """Return a string list. Blank and malformed values are not a list."""
     if value is None:
@@ -371,7 +371,7 @@ def _empty_frame(columns: list[str]) -> pd.DataFrame:
 
 
 def _prepared_reviews(reviews: pd.DataFrame | None) -> pd.DataFrame:
-    columns = ["assessment_id", "patient_id", "review_action", "final_priority", "review_time", "_time", "_order", "_valid_ids"]
+    columns = ["assessment_id", "patient_id", "review_action", "final_priority", "review_comment", "review_time", "_time", "_order", "_valid_ids"]
     if reviews is None or reviews.empty:
         return _empty_frame(columns)
     frame = reviews.copy()
@@ -379,6 +379,7 @@ def _prepared_reviews(reviews: pd.DataFrame | None) -> pd.DataFrame:
     frame["patient_id"] = frame["patient_id"].map(_text) if "patient_id" in frame.columns else ""
     frame["review_action"] = frame["review_action"].map(_text) if "review_action" in frame.columns else ""
     frame["final_priority"] = frame["final_priority"].map(_text) if "final_priority" in frame.columns else ""
+    frame["review_comment"] = frame["review_comment"].map(_text) if "review_comment" in frame.columns else ""
     frame["review_time"] = frame["review_time"].map(_text) if "review_time" in frame.columns else ""
     frame["_time"] = pd.to_datetime(frame["review_time"], errors="coerce", format="mixed")
     frame["_order"] = range(len(frame))
@@ -402,26 +403,26 @@ def stored_data_issues(patients: pd.DataFrame | None, assessments: pd.DataFrame 
             if invalid_arrivals:
                 issues.append(f"{invalid_arrivals} registration rows have a missing or invalid arrival time.")
     if assessments is not None and not assessments.empty:
-        patient_ids = assessments["patient_id"].map(_text) if "patient_id" in assessments.columns else pd.Series("", index=assessments.index)
-        assessment_ids = assessments["assessment_id"].map(_text) if "assessment_id" in assessments.columns else pd.Series("", index=assessments.index)
-        missing_ids = int((patient_ids.eq("") | assessment_ids.eq("")).sum())
-        if missing_ids:
-            issues.append(f"{missing_ids} assessment rows are missing a patient ID or an assessment ID. They remain in the CSV and are excluded from assessment indicators.")
-        usable_ids = assessment_ids[patient_ids.ne("") & assessment_ids.ne("")]
-        extra = int(usable_ids.duplicated(keep="first").sum())
-        if extra:
-            issues.append(f"{extra} additional assessment rows repeat an assessment ID. The CSV was not changed. Assessment indicators keep the first row for that ID.")
+        issues.extend(population_messages(resolve_assessments(assessments)))
         if "assessment_time" in assessments.columns:
             invalid_times = int(pd.to_datetime(assessments["assessment_time"], errors="coerce", format="mixed").isna().sum())
             if invalid_times:
                 noun = "assessment row has" if invalid_times == 1 else "assessment rows have"
                 issues.append(f"{invalid_times} {noun} a missing or invalid assessment time.")
         if "missing_information" in assessments.columns:
+            blank_missing = 0
             malformed_missing = 0
             for value in assessments["missing_information"].tolist():
-                text = _text(value)
-                if text and _parse_list(value) is None:
+                if _parse_list(value) is not None:
+                    continue
+                if _text(value):
                     malformed_missing += 1
+                else:
+                    blank_missing += 1
+            if blank_missing == 1:
+                issues.append("1 assessment has a blank missing-information value. Completeness cannot be assessed for it, and it is not treated as complete.")
+            elif blank_missing:
+                issues.append(f"{blank_missing} assessments have a blank missing-information value. Completeness cannot be assessed for them, and they are not treated as complete.")
             if malformed_missing:
                 noun = "assessment has" if malformed_missing == 1 else "assessments have"
                 issues.append(f"{malformed_missing} {noun} a malformed missing-information value. Completeness was not calculated for them.")
@@ -456,20 +457,16 @@ def stored_data_issues(patients: pd.DataFrame | None, assessments: pd.DataFrame 
 
 
 def _eligible_assessments(assessments: pd.DataFrame | None) -> pd.DataFrame:
-    if assessments is None or assessments.empty:
-        return _empty_frame([] if assessments is None else list(assessments.columns))
-    frame = assessments.copy()
-    frame["patient_id"] = frame["patient_id"].map(_text) if "patient_id" in frame.columns else ""
-    frame["assessment_id"] = frame["assessment_id"].map(_text) if "assessment_id" in frame.columns else ""
-    frame = frame[frame["patient_id"].ne("") & frame["assessment_id"].ne("")].copy()
-    frame = frame[~frame["assessment_id"].duplicated(keep="first")].copy()
-    return frame.reset_index(drop=True)
+    resolved = resolve_assessments(assessments).resolved
+    if resolved.empty:
+        return _empty_frame([] if assessments is None or assessments.empty else list(assessments.columns))
+    return resolved.drop(columns=["_order"], errors="ignore").reset_index(drop=True)
 
 
 def _attach_reviews(assessments: pd.DataFrame, reviews: pd.DataFrame | None) -> pd.DataFrame:
     frame = assessments.copy()
     if frame.empty:
-        for column in ("rules", "rules_valid", "missing_labels", "completeness", "is_reviewed", "latest_action", "latest_priority", "latest_review_time", "first_review_time", "review_record_count", "assessment_timestamp"):
+        for column in ("rules", "rules_valid", "missing_labels", "completeness", "is_reviewed", "latest_action", "latest_priority", "latest_comment", "latest_review_time", "first_review_time", "review_record_count", "assessment_timestamp"):
             frame[column] = pd.Series(dtype="object")
         return frame
     rules: list[tuple[str, ...]] = []
@@ -493,15 +490,11 @@ def _attach_reviews(assessments: pd.DataFrame, reviews: pd.DataFrame | None) -> 
             rules_valid.append(True)
         parsed_missing = _parse_list(missing_value)
         missing_labels.append(parsed_missing)
-        if parsed_missing is None:
-            completeness.append("not assessable")
-        elif parsed_missing:
-            completeness.append("missing")
-        else:
-            completeness.append("complete")
+        completeness.append(classify_missing_information(missing_value))
     prepared = _prepared_reviews(reviews)
     latest_action: list[str] = []
     latest_priority: list[str] = []
+    latest_comment: list[str] = []
     latest_time: list[object] = []
     first_time: list[object] = []
     review_counts: list[int] = []
@@ -513,6 +506,7 @@ def _attach_reviews(assessments: pd.DataFrame, reviews: pd.DataFrame | None) -> 
         if matched.empty:
             latest_action.append("")
             latest_priority.append("")
+            latest_comment.append("")
             latest_time.append(pd.NaT)
             first_time.append(pd.NaT)
             continue
@@ -521,6 +515,7 @@ def _attach_reviews(assessments: pd.DataFrame, reviews: pd.DataFrame | None) -> 
         timed = matched[matched["_time"].notna()].sort_values(["_time", "_order"], kind="mergesort")
         latest_action.append(_text(latest["review_action"]))
         latest_priority.append(_text(latest["final_priority"]))
+        latest_comment.append(_text(latest["review_comment"]))
         latest_time.append(latest["_time"])
         first_time.append(timed.iloc[0]["_time"] if not timed.empty else pd.NaT)
     frame["rules"] = rules
@@ -530,6 +525,7 @@ def _attach_reviews(assessments: pd.DataFrame, reviews: pd.DataFrame | None) -> 
     frame["is_reviewed"] = reviewed
     frame["latest_action"] = latest_action
     frame["latest_priority"] = latest_priority
+    frame["latest_comment"] = latest_comment
     frame["latest_review_time"] = latest_time
     frame["first_review_time"] = first_time
     frame["review_record_count"] = review_counts
@@ -702,10 +698,18 @@ def build_analysis(
         rule_id=rule_id,
         missing_status=missing_status,
     )
-    queue_latest = int(len(build_review_queue(assessments if assessments is not None else pd.DataFrame(), reviews, clock)))
-    queue_older = int(len(older_pending_assessments(assessments if assessments is not None else pd.DataFrame(), reviews)))
-    latest_pending = int(len(build_review_queue(view, reviews, clock))) if not view.empty else 0
-    older_pending = int(len(older_pending_assessments(view, reviews))) if not view.empty else 0
+    source = assessments if assessments is not None else pd.DataFrame()
+    resolution = resolve_assessments(assessments)
+    queue_latest = int(len(build_review_queue(source, reviews, clock)))
+    queue_older = int(len(older_pending_assessments(source, reviews)))
+    current_ids = set(latest_assessments(assessments)["assessment_id"].map(_text)) if not resolution.resolved.empty else set()
+    if not view.empty:
+        is_current = view["assessment_id"].map(_text).isin(current_ids)
+        latest_pending = int((~view["is_reviewed"] & is_current).sum())
+        older_pending = int((~view["is_reviewed"] & ~is_current).sum())
+    else:
+        latest_pending = 0
+        older_pending = 0
     total = int(len(view))
     assessed_patients = int(view["patient_id"].nunique()) if total else 0
     repeated_patients = int(view.groupby("patient_id")["assessment_id"].nunique().gt(1).sum()) if total else 0
@@ -742,6 +746,48 @@ def build_analysis(
     override_count = int(decision_actions.eq(OVERRIDE).sum()) if reviewed else 0
     decision_denominator = accepted_count + override_count
     decision_excluded = reviewed - decision_denominator
+    concordance = view[view["latest_action"].isin([ACCEPT, OVERRIDE])] if total else view.iloc[0:0].copy()
+    if concordance.empty:
+        concordance_table = _empty_frame(["Original system suggestion", "Final professional priority", "Number of reviewed assessments"])
+        concordance_by_outcome = _empty_frame(["System-generated outcome", "Accepted", "Overridden"])
+        concordance_reasons = _empty_frame(["assessment_id", "patient_id", "system_outcome", "original_suggestion", "final_priority", "recorded_reason"])
+    else:
+        counted = concordance.groupby(["suggested_priority", "latest_priority"], dropna=False).size().reset_index(name="Number of reviewed assessments")
+        concordance_table = counted.rename(columns={"suggested_priority": "Original system suggestion", "latest_priority": "Final professional priority"})
+        outcome_rows = []
+        for outcome_name, group in concordance.groupby("outcome_label", dropna=False):
+            outcome_rows.append({
+                "System-generated outcome": outcome_name,
+                "Accepted": int(group["latest_action"].eq(ACCEPT).sum()),
+                "Overridden": int(group["latest_action"].eq(OVERRIDE).sum()),
+            })
+        concordance_by_outcome = pd.DataFrame(outcome_rows)
+        reason_rows = concordance[concordance["latest_action"].eq(OVERRIDE)]
+        concordance_reasons = reason_rows[["assessment_id", "patient_id", "outcome_label", "suggested_priority", "latest_priority", "latest_comment"]].rename(columns={
+            "outcome_label": "system_outcome",
+            "suggested_priority": "original_suggestion",
+            "latest_priority": "final_priority",
+            "latest_comment": "recorded_reason",
+        }) if not reason_rows.empty else _empty_frame(["assessment_id", "patient_id", "system_outcome", "original_suggestion", "final_priority", "recorded_reason"])
+    malformed_completeness = int(view["completeness"].eq("not assessable").sum()) if total else 0
+    invalid_timestamps = int(view["assessment_timestamp"].isna().sum()) if total else 0
+    mismatched_reviews = 0
+    for issue in issues:
+        if "not in the assessment history" in issue:
+            mismatched_reviews = int(issue.split(" ", 1)[0])
+    exclusion_rows = []
+    for category, count, applies_to in (
+        ("Missing identifiers", resolution.missing_identifier_count, "Eligible assessment population"),
+        ("Identical duplicate rows", resolution.identical_extra_count, "Eligible assessment population; the first saved row is kept"),
+        ("Ambiguous assessment IDs", resolution.ambiguous_row_count, "Review Queue, analytics, and the current assessment"),
+        ("Completeness cannot be assessed", malformed_completeness, "Missing-information rate in this view"),
+        ("Invalid timestamps", invalid_timestamps, "Time trends and administrative timing in this view"),
+        ("Mismatched review relationships", mismatched_reviews, "Valid professional review records"),
+    ):
+        if count:
+            exclusion_rows.append({"Exclusion": category, "Records": count, "Applies to": applies_to})
+    exclusion_frame = pd.DataFrame(exclusion_rows) if exclusion_rows else _empty_frame(["Exclusion", "Records", "Applies to"])
+    outside_scope = int(view.apply(outside_adult_scope, axis=1).sum()) if total else 0
     assessable = view[view["completeness"].ne("not assessable")] if total else view
     missing_rows = view[view["completeness"].eq("missing")] if total else view
     complete_rows = view[view["completeness"].eq("complete")] if total else view
@@ -848,6 +894,14 @@ def build_analysis(
         timing_frame=_timing_bins(review_series),
         registration_trend=_trend(arrival_times, "registrations"),
         assessment_trend=_trend(view["assessment_timestamp"] if total else pd.Series(dtype="datetime64[ns]"), "assessments"),
+        concordance_count=int(len(concordance)),
+        concordance_table=concordance_table,
+        concordance_by_outcome=concordance_by_outcome,
+        concordance_reasons=concordance_reasons,
+        concordance_ids=sorted(concordance["assessment_id"].map(_text).tolist()) if not concordance.empty else [],
+        exclusion_frame=exclusion_frame,
+        outside_scope=outside_scope,
+        small_concordance_sample=int(len(concordance)) < DEMONSTRATION_SAMPLE,
         view=view,
         top_missing="" if missing_frame.empty else str(missing_frame.iloc[0]["observation"]),
         top_missing_count=0 if missing_frame.empty else int(missing_frame.iloc[0]["assessments"]),
@@ -855,21 +909,27 @@ def build_analysis(
 
 
 def dashboard_figures(patients: pd.DataFrame | None, assessments: pd.DataFrame | None, reviews: pd.DataFrame | None) -> dict[str, int]:
-    """Operational counts for the dashboard. Review validity uses both IDs."""
+    """Operational counts for the dashboard.
+
+    Total assessments counts every saved row. Reviewed and awaiting counts use
+    the resolved population shared with the Review Queue.
+    """
     registered = 0 if patients is None else int(len(patients))
     total = 0 if assessments is None or assessments.empty else int(len(assessments))
+    from storage import valid_review_pairs
+    eligible = resolve_assessments(assessments).resolved
     pairs = valid_review_pairs(reviews)
     reviewed = 0
-    if total:
-        assessment_ids = assessments["assessment_id"].map(_text) if "assessment_id" in assessments.columns else pd.Series("", index=assessments.index)
-        patient_ids = assessments["patient_id"].map(_text) if "patient_id" in assessments.columns else pd.Series("", index=assessments.index)
+    if not eligible.empty:
+        assessment_ids = eligible["assessment_id"].map(_text)
+        patient_ids = eligible["patient_id"].map(_text)
         reviewed = sum(bool(assessment_id and patient_id and (assessment_id, patient_id) in pairs) for assessment_id, patient_id in zip(assessment_ids, patient_ids))
     source = assessments if assessments is not None else pd.DataFrame()
     return {
         "registered_patients": registered,
         "total_assessments": total,
         "reviewed_assessments": int(reviewed),
-        "all_pending_assessments": total - int(reviewed),
+        "all_pending_assessments": int(len(eligible) - reviewed),
         "latest_pending_assessments": int(len(build_review_queue(source, reviews))),
         "older_pending_assessments": int(len(older_pending_assessments(source, reviews))),
     }
@@ -899,7 +959,10 @@ def operational_insights(analysis: Analysis) -> list[str]:
     elif analysis.queue_older_pending:
         messages.append(f"{analysis.queue_older_pending} older pending assessments remain in assessment history and are excluded from the Review Queue. They have not been deleted or automatically reviewed.")
     if analysis.latest_pending != analysis.queue_latest_pending or analysis.older_pending != analysis.queue_older_pending:
-        messages.append(f"In the current filter, {analysis.latest_pending} latest assessments and {analysis.older_pending} older pending assessments are awaiting review.")
+        messages.append(
+            f"In the current filter, {analysis.latest_pending} actual latest assessments and {analysis.older_pending} older pending assessments are visible. "
+            "An older assessment is not treated as the patient's current assessment."
+        )
     if analysis.top_missing_count:
         observation_label = "assessment" if analysis.top_missing_count == 1 else "assessments"
         messages.append(f"The most frequently missing applicable observation in this view is {analysis.top_missing} ({analysis.top_missing_count} {observation_label}).")
@@ -932,6 +995,52 @@ def _definition(indicator: str) -> str:
         if item["Indicator"] == indicator:
             return item["Definition"]
     return ""
+
+
+def _section_note(measure: str, calculation: str, use: str, limit: str) -> None:
+    st.caption(f"Measures {measure}. Calculated as {calculation}. Supports {use}. Limitation: {limit}")
+
+
+def _render_concordance(analysis: Analysis) -> None:
+    st.markdown("### System–Professional Decision Comparison")
+    _section_note(
+        "descriptive agreement between the original system suggestion and the latest professional decision",
+        "one latest valid acceptance or override for each reviewed assessment in this view",
+        "administrative visibility of where simulated reviewers kept or changed the suggestion",
+        "acceptance is not clinical correctness, and a professional decision is not a validated reference standard.",
+    )
+    sample = analysis.concordance_count
+    st.caption(f"Sample size: {sample:,} reviewed assessments with a latest acceptance or override. Denominator for both proportions: {analysis.decision_denominator:,}.")
+    if sample == 0:
+        st.info("No reviewed assessments in this view have an acceptance or override, so no comparison can be calculated.", icon=":material/rule:")
+        return
+    if analysis.small_concordance_sample:
+        st.warning(
+            f"This comparison uses {sample:,} reviewed assessments. The result is descriptive and intended for demonstration only.",
+            icon=":material/science:",
+        )
+    compared = st.columns(2)
+    _metric(compared[0], "Accepted recommendations", f"{analysis.accepted_count:,} ({analysis.accepted_percent})")
+    _metric(compared[1], "Overridden recommendations", f"{analysis.override_count:,} ({analysis.override_percent})")
+    st.markdown("#### Original suggestion and final priority")
+    st.caption("Each reviewed assessment is counted once, using its latest valid decision. Earlier reviews remain in the review history.")
+    st.dataframe(analysis.concordance_table, hide_index=True, width="stretch", alt="Cross-tabulation of the original system suggestion and the final professional priority")
+    st.markdown("#### Decisions by system-generated outcome")
+    st.dataframe(analysis.concordance_by_outcome, hide_index=True, width="stretch", alt="Acceptance and override counts by system-generated outcome")
+    st.markdown("#### Recorded override reasons")
+    if analysis.concordance_reasons.empty:
+        st.info("No override reasons are recorded in this view.", icon=":material/edit_note:")
+    else:
+        st.dataframe(analysis.concordance_reasons, hide_index=True, width="stretch", alt="Recorded reasons for overridden recommendations")
+    st.caption("Reviewed assessment identifiers: " + ", ".join(analysis.concordance_ids) + ".")
+    st.download_button(
+        "Decision comparison",
+        data=analysis.concordance_table.to_csv(index=False).encode("utf-8"),
+        file_name="mcgh_decision_comparison.csv",
+        mime="text/csv",
+        key="export_mcgh_decision_comparison.csv",
+        width="content",
+    )
 
 
 def _metric(column: st.delta_generator.DeltaGenerator, label: str, value: object) -> None:
@@ -1029,9 +1138,19 @@ def render_analytics(patients: pd.DataFrame, assessments: pd.DataFrame, reviews:
         for issue in analysis.issues:
             st.warning(issue, icon=":material/warning:")
     else:
-        st.caption("No stored data-quality issues were detected. Blank optional fields that the calculation already treats as empty are not listed.")
+        st.caption("No stored data-quality issues were detected.")
+    if not analysis.exclusion_frame.empty:
+        st.markdown("#### Records excluded from a calculation")
+        st.caption("Only the categories found in this analysis are shown. The CSV files were not changed, and a raw saved-row count can still include an excluded row.")
+        st.dataframe(analysis.exclusion_frame, hide_index=True, width="stretch", alt="Records excluded from the named analytical calculation")
 
     st.markdown("### Patient and assessment activity")
+    _section_note(
+        "registration and saved assessment activity in the current view",
+        "registration rows for the patient count, and resolved assessments for the assessment counts",
+        "seeing how much simulated work has been recorded",
+        "an outcome or review filter does not change the registered-patient count.",
+    )
     activity = st.columns(3)
     _metric(activity[0], "Registered patients", f"{analysis.registered_patients:,}")
     _metric(activity[1], "Distinct assessed patients", f"{analysis.assessed_patients:,}")
@@ -1050,6 +1169,12 @@ def render_analytics(patients: pd.DataFrame, assessments: pd.DataFrame, reviews:
         _show_chart(None if analysis.assessment_trend.empty else _line_chart(analysis.assessment_trend, "assessments", "Assessments by assessment date"), "No assessment dates are available in this view.")
 
     st.markdown("### System-generated outcomes")
+    _section_note(
+        "the saved result of the rule-based assessment",
+        "counts and percentages of eligible assessments in this view",
+        "seeing how often the simulation recorded a red match, a referral, or insufficient information",
+        "these are system outputs, not confirmed clinical priorities.",
+    )
     outcome_columns = st.columns(3)
     _metric(outcome_columns[0], "Red-criterion assessments", f"{analysis.red_count:,} ({analysis.red_percent})")
     _metric(outcome_columns[1], "Professional-review referrals", f"{analysis.referral_count:,} ({analysis.referral_percent})")
@@ -1061,24 +1186,34 @@ def render_analytics(patients: pd.DataFrame, assessments: pd.DataFrame, reviews:
         outcome_chart["label"] = outcome_chart["outcome"].replace({
             "Red criterion matched (simulation)": "Red criterion",
             "Professional review required": "Professional review",
-            "Insufficient information": "Insufficient information",
+            "Insufficient information": "Insufficient",
         })
     _show_chart(
         None if outcome_chart.empty else _horizontal_bar(outcome_chart, "label", "assessments", "System-generated outcomes", {
             "Red criterion": "#8B1E1E",
             "Professional review": "#8A5A00",
-            "Insufficient information": "#52677D",
+            "Insufficient": "#52677D",
         }),
         "No system-generated outcomes are available in this view.",
     )
 
     st.markdown("### Rule activation")
-    st.caption("Each bar counts assessments whose saved rule list contains that rule. One assessment can appear in more than one bar, so the bars must not be added together.")
+    _section_note(
+        "how often each saved rule identifier appears",
+        "one count for each rule on an assessment, so one assessment can add to more than one bar",
+        "seeing which supported rules are activated in the simulation",
+        "the bars overlap and must not be added together.",
+    )
     st.metric("Assessments with multiple rule matches", f"{analysis.multiple_rule_matches:,} ({analysis.multiple_rule_percent})", help=_definition("Assessments with multiple rule matches"), border=True)
     _show_chart(None if analysis.rule_frame.empty else _horizontal_bar(analysis.rule_frame, "rule_id", "assessments", "Matched rule frequency"), "No rule activations are recorded in this view.")
 
     st.markdown("### Professional review")
-    st.caption("Reviewed, pending, acceptance, and override figures are assessment-level. Review-record figures count individual review rows and use a different denominator.")
+    _section_note(
+        "whether saved assessments have a valid professional decision",
+        "a review counts only when it cites both the assessment ID and the same patient ID; acceptance and override use the latest such decision",
+        "seeing the simulated review backlog and how often the latest decision kept or changed the suggestion",
+        "review-record counts use a different denominator and are labelled separately. Latest pending means the actual current assessment, not the latest row left inside a filter.",
+    )
     review_columns = st.columns(4)
     _metric(review_columns[0], "Reviewed assessments", f"{analysis.reviewed:,}")
     _metric(review_columns[1], "All pending assessments", f"{analysis.pending:,}")
@@ -1101,8 +1236,18 @@ def render_analytics(patients: pd.DataFrame, assessments: pd.DataFrame, reviews:
     with chart_right:
         _show_chart(_horizontal_bar(analysis.decision_frame, "decision", "assessments", "Latest professional decision", {"Accept system suggestion": "#17633A", "Override suggestion": "#1E5A8A"}, [ACCEPT, OVERRIDE]) if analysis.decision_denominator else None, "No reviewed assessments in this view have an acceptance or override as their latest decision.")
 
+    _render_concordance(analysis)
+
     st.markdown("### Information completeness")
-    st.caption("Completeness uses the saved missing-information list. Observations outside the assessment scope are not added to that list.")
+    _section_note(
+        "whether the saved list of applicable observations is complete",
+        "a valid empty list is complete, a non-empty list is missing information, and a blank or malformed value cannot be assessed",
+        "seeing which simulated observations were not recorded",
+        "observations outside the assessment scope are not added, and a blank value is not treated as complete information.",
+    )
+    if analysis.outside_scope:
+        scope_label = "assessment is" if analysis.outside_scope == 1 else "assessments are"
+        st.caption(f"{analysis.outside_scope:,} {scope_label} outside the adult chart scope in this view. Adult signs were not counted as missing unless the saved list names them.")
     completeness_columns = st.columns(3)
     _metric(completeness_columns[0], "Assessments with missing observations", f"{analysis.missing_assessments:,}")
     _metric(completeness_columns[1], "Assessment missing-information rate", analysis.missing_rate)
@@ -1110,7 +1255,12 @@ def render_analytics(patients: pd.DataFrame, assessments: pd.DataFrame, reviews:
     _show_chart(None if analysis.missing_frame.empty else _horizontal_bar(analysis.missing_frame, "observation", "assessments", "Missing applicable observations"), "No applicable missing observations are recorded in this view.")
 
     st.markdown("### Administrative review timing")
-    st.caption(TIMING_SCOPE)
+    _section_note(
+        "the stored interval between an assessment and its first valid review, and the elapsed time of pending assessments",
+        "median and mean of non-negative intervals with usable timestamps",
+        "seeing the simulated administrative pace of review",
+        TIMING_SCOPE,
+    )
     timing_columns = st.columns(3)
     _metric(timing_columns[0], "Median time to first review", analysis.median_review)
     _metric(timing_columns[1], "Mean time to first review", analysis.mean_review)
@@ -1125,7 +1275,12 @@ def render_analytics(patients: pd.DataFrame, assessments: pd.DataFrame, reviews:
     )
 
     st.markdown("### Operational insights")
-    st.caption(INSIGHT_SCOPE)
+    _section_note(
+        "statements produced from the counts above",
+        "fixed sentences that repeat a count only when that count is greater than zero",
+        "pointing an administrator to the queue, older history, missing observations, or overrides",
+        INSIGHT_SCOPE,
+    )
     messages = operational_insights(analysis)
     if messages:
         st.markdown("\n".join(f"- {message}" for message in messages))

@@ -5,21 +5,25 @@ from pathlib import Path
 import importlib
 import os
 
+import record_quality as record_quality_module
 import knowledge_base as knowledge_base_module
 import storage as storage_module
-import inference_engine as inference_engine_module
-import patient_assessment as patient_assessment_module
-import review_queue as review_queue_module
-import analytics as analytics_module
 
-# Streamlit keeps imported modules across reruns. Reload the knowledge base
-# before the engine that executes it, then the pages that display it.
-# Keep the original StorageError class so a reload does not break except clauses.
+# Reload storage before importing the pages that read names from it. A hot
+# reload can leave the cached storage module unfinished, and importing those
+# names first would fail before this script could repair it.
+record_quality_module = importlib.reload(record_quality_module)
 knowledge_base_module = importlib.reload(knowledge_base_module)
 _storage_error = getattr(storage_module, "StorageError", None)
 storage_module = importlib.reload(storage_module)
 if _storage_error is not None:
     storage_module.StorageError = _storage_error
+
+import inference_engine as inference_engine_module
+import patient_assessment as patient_assessment_module
+import review_queue as review_queue_module
+import analytics as analytics_module
+
 inference_engine_module = importlib.reload(inference_engine_module)
 patient_assessment_module = importlib.reload(patient_assessment_module)
 review_queue_module = importlib.reload(review_queue_module)
@@ -244,7 +248,7 @@ st.markdown(
     .stButton > button:focus-visible, .stDownloadButton > button:focus-visible, .stFormSubmitButton > button:focus-visible, input:focus-visible, textarea:focus-visible, [data-baseweb="select"]:focus-within {{ outline: 3px solid rgba(30, 90, 138, .35) !important; outline-offset: 2px; }}
     div[data-testid="stAlert"] {{ border-radius: 10px; }}
     hr {{ border-color: var(--mcgh-border); }}
-    @media (max-width: 760px) {{ [data-testid="stSidebar"][aria-expanded="true"] {{ min-width: 16rem !important; max-width: 16rem !important; }} .block-container {{ padding: 1.2rem 1rem 2.2rem; }} .page-title {{ font-size: 1.8rem;margin-top:10px }} }}
+    @media (max-width: 760px) {{ [data-testid="stSidebar"][aria-expanded="true"] {{ min-width: 16rem !important; max-width: 16rem !important; }} .block-container {{ padding: 1.2rem 1rem 2.2rem; }} .page-title {{ font-size: 1.8rem; margin-top: 10px; }} div[data-testid="stMetric"] {{ min-height: 0; }} }}
     </style>
     """,
     unsafe_allow_html=True,
@@ -310,10 +314,10 @@ if page == "Dashboard":
     with st.container(key="dashboard_kpis"):
         k1, k2, k3 = st.columns(3)
         k1.metric("Registered patients", f"{registered:,}", help="Registration rows. This is not an assessment count.", border=True)
-        k2.metric("Total assessments", f"{completed:,}", help="Every saved assessment row, including older assessments.", border=True)
-        k3.metric("Reviewed assessments", f"{reviewed:,}", help="Saved assessments with a review that cites both the assessment ID and the same patient ID. A review that cites only one ID does not count.", border=True)
+        k2.metric("Total assessments", f"{completed:,}", help="Every saved assessment row, including older assessments and rows excluded from the resolved population.", border=True)
+        k3.metric("Reviewed assessments", f"{reviewed:,}", help="Resolved assessments with a review that cites both the assessment ID and the same patient ID. Identical copies count once. Ambiguous assessment IDs are excluded.", border=True)
         k4, k5, k6 = st.columns(3)
-        k4.metric("All assessments awaiting review", f"{awaiting:,}", help="Saved assessment rows with no valid review, including older assessments and rows that cannot be matched.", border=True)
+        k4.metric("All assessments awaiting review", f"{awaiting:,}", help="Resolved assessments with no valid review, including older assessments. Ambiguous rows are excluded and reported on Analytics.", border=True)
         k5.metric("Latest assessments awaiting review", f"{latest_pending:,}", help="Patients whose latest assessment has no valid review. This is the Professional Review Queue population.", border=True)
         k6.metric("Older pending assessments", f"{older_pending:,}", help="Pending assessments that are not the patient's latest assessment. They stay in history and are excluded from the Review Queue.", border=True)
     nav_registration, nav_queue, nav_analytics = st.columns(3)
@@ -360,7 +364,7 @@ if page == "Dashboard":
     with b:
         st.markdown('<div class="info-panel"><div class="section-label">Decision traceability</div><strong>Source-linked and reviewable</strong><br><span class="muted-text">Each saved assessment keeps its original result, rule IDs, explanation and source reference.</span></div>', unsafe_allow_html=True)
     st.caption("Dashboard indicators describe saved simulated records. They are not clinical performance measures.")
-    st.caption("Registered patients counts registration rows. Total assessments, Reviewed assessments, and All assessments awaiting review count every saved assessment row. A review is valid only when it cites both the assessment ID and the same patient ID. This corrects the earlier rule that counted a review citing the assessment ID alone. Latest assessments awaiting review is the Professional Review Queue population. Older pending assessments remain in history and are excluded from that queue. Outcome distributions are on Analytics & Decision Support.")
+    st.caption("Registered patients counts registration rows. Total assessments counts every saved row. Reviewed assessments and All assessments awaiting review use the resolved population: both identifiers are present, identical copies count once, and an ambiguous assessment ID is excluded. A review is valid only when it cites both the assessment ID and the same patient ID. Latest assessments awaiting review is the Professional Review Queue population. Older pending assessments remain in history and are excluded from that queue. Outcome distributions are on Analytics & Decision Support.")
 
 elif page == "Patient Registration":
     notice = str(st.session_state.get("registration_notice", "")).strip()
@@ -408,7 +412,10 @@ elif page == "Analytics & Decision Support":
     analytics_module.render_analytics(patients, assessments, reviews, _open_page)
 
 elif page == "Patient Records":
-    st.caption("Search registration records, inspect saved assessment history and export one simulated dataset at a time.")
+    st.caption("Search a simulated registration, then read the current assessment, earlier assessments, and the professional decision attached to each assessment.")
+    st.caption("Color supports the written status. Red means a high-acuity simulation result, amber means professional review or awaiting review, green means reviewed, and grey means not assessed or no supported recommendation.")
+    for message in record_quality_module.population_messages(record_quality_module.resolve_assessments(assessments)):
+        st.warning(message, icon=":material/warning:")
     f1, f2 = st.columns([1.5, 1])
     with f1:
         search = st.text_input("Search records", placeholder="Patient ID or presenting concern", type="search")
@@ -423,40 +430,80 @@ elif page == "Patient Records":
     if selected_status != "All statuses":
         filtered = filtered[filtered["review_status"].fillna("").astype(str) == selected_status]
 
+    selected_patient = ""
     st.metric("Matching registration records", len(filtered), border=True)
     st.caption(f"Showing {len(filtered):,} of {len(patients):,} saved registrations.")
-    st.caption("Priority colors: red = high acuity · amber = professional review · grey = not assessed. Status colors: green = reviewed · amber = awaiting review.")
-    if filtered.empty:
+    if patients.empty:
+        st.info("No simulated registrations are stored.", icon=":material/inbox:")
+    elif filtered.empty:
         st.info("No registration records match the selected search and filter.", icon=":material/search_off:")
     else:
-            st.dataframe(style_record_table(filtered), column_config=DISPLAY_COLUMNS, hide_index=True, width="stretch", height=300, alt="Filtered table of simulated patient registrations")
+        st.dataframe(style_record_table(filtered), column_config=DISPLAY_COLUMNS, hide_index=True, width="stretch", height=260, alt="Filtered table of simulated patient registrations")
+        selected_patient = st.selectbox("Patient history", filtered["patient_id"].astype(str).tolist())
+        registration = filtered[filtered["patient_id"].astype(str).eq(selected_patient)].iloc[0]
+        st.markdown("### Registration details")
+        detail_columns = st.columns(4)
+        detail_columns[0].metric("Patient ID", selected_patient, border=True)
+        detail_columns[1].metric("Age", registration.get("age", ""), border=True)
+        detail_columns[2].metric("Registration status", registration.get("review_status", ""), border=True)
+        detail_columns[3].metric("Arrival time", str(registration.get("arrival_time", "")), border=True)
+        st.caption(f"Presenting concern: {registration.get('presenting_concern', '')}")
+        current = record_quality_module.latest_assessments(assessments)
+        current = current[current["patient_id"].astype(str).eq(selected_patient)] if not current.empty else current
+        st.markdown("### Current assessment")
+        if current.empty:
+            st.info(f"{selected_patient} has no resolved assessment. An ambiguous or missing identifier is not shown as the current assessment.", icon=":material/history:")
+        else:
+            current_row = current.iloc[0]
+            st.success(
+                f"{current_row.get('assessment_id', '')} is the actual latest assessment for {selected_patient}. "
+                f"Saved at {current_row.get('assessment_time', '')}. Outcome: {current_row.get('outcome', '')}. "
+                f"Original suggested priority: {current_row.get('suggested_priority', '')}. "
+                f"Assessment status: {current_row.get('record_status', '')}.",
+                icon=":material/flag:",
+            )
+        st.markdown("### Assessment and review timeline")
+        st.caption("Assessments and professional reviews are listed by time. Each review names the assessment it belongs to.")
+        timeline = record_quality_module.patient_timeline(selected_patient, assessments, reviews)
+        if timeline.empty:
+            st.info("No resolved assessment or attached review is available for this patient.", icon=":material/timeline:")
+        else:
+            st.dataframe(style_record_table(timeline), hide_index=True, width="stretch", height=280, alt="Chronological assessment and professional review timeline")
 
-    st.markdown("### Assessment history")
-    st.caption("Priority and outcome colors are visual aids; the written labels remain authoritative.")
     assessment_view = assessments.copy()
-    if search.strip() and not assessment_view.empty:
-        assessment_view = assessment_view[assessment_view["patient_id"].astype(str).str.contains(search, case=False, na=False, regex=False)]
-    if assessment_view.empty:
-        st.info("No saved assessments match the current search.", icon=":material/history:")
-    else:
-        st.dataframe(style_record_table(assessment_view), hide_index=True, width="stretch", height=260, alt="Saved simulated assessment history")
-
-    st.markdown("### Professional review history")
     review_view = reviews.copy()
-    if search.strip() and not review_view.empty:
-        review_view = review_view[review_view["patient_id"].astype(str).str.contains(search, case=False, na=False, regex=False)]
-    if review_view.empty:
-        st.info("No professional review decisions have been saved for the current search.", icon=":material/rate_review:")
-    else:
-        st.dataframe(style_record_table(review_view), hide_index=True, width="stretch", height=220, alt="Saved simulated professional review decisions")
+    if search.strip():
+        if not assessment_view.empty:
+            assessment_view = assessment_view[assessment_view["patient_id"].astype(str).str.contains(search, case=False, na=False, regex=False)]
+        if not review_view.empty:
+            review_view = review_view[review_view["patient_id"].astype(str).str.contains(search, case=False, na=False, regex=False)]
+    with st.expander("Full assessment and review tables"):
+        st.caption("These tables keep the saved rows, including any row excluded from the current-assessment display.")
+        if assessment_view.empty:
+            st.info("No saved assessments match the current search.", icon=":material/history:")
+        else:
+            st.dataframe(style_record_table(assessment_view), hide_index=True, width="stretch", height=240, alt="Saved simulated assessment history")
+        if review_view.empty:
+            st.info("No professional review decisions have been saved for the current search.", icon=":material/rate_review:")
+        else:
+            st.dataframe(style_record_table(review_view), hide_index=True, width="stretch", height=220, alt="Saved simulated professional review decisions")
 
-    export_scope = st.segmented_control("Export scope", ["Patient registrations", "Assessment history", "Professional reviews"], default="Patient registrations")
+    export_scope = st.segmented_control(
+        "Export scope",
+        ["Patient registrations", "Assessment history", "Professional reviews", "Selected timeline"],
+        default="Patient registrations",
+    )
+    timeline_export = record_quality_module.patient_timeline(selected_patient, assessments, reviews)
     export_frame, export_name = {
         "Patient registrations": (filtered, "mcgh_patient_records.csv"),
         "Assessment history": (assessment_view, "mcgh_assessment_history.csv"),
         "Professional reviews": (review_view, "mcgh_professional_reviews.csv"),
+        "Selected timeline": (timeline_export, "mcgh_patient_timeline.csv"),
     }[export_scope]
     st.download_button("Export selected CSV", data=export_frame.to_csv(index=False).encode("utf-8"), file_name=export_name, mime="text/csv", width="content", icon=":material/download:")
+    nav_left, nav_right = st.columns(2)
+    nav_left.button("Return to Dashboard", on_click=_open_page, args=("Dashboard",), width="stretch", icon=":material/dashboard:")
+    nav_right.button("Open Professional Review Queue", on_click=_open_page, args=("Professional Review Queue",), width="stretch", icon=":material/queue:")
 
 elif page == "About the System":
     st.caption("A concise overview of the academic project, its technique, evidence and boundaries.")
@@ -470,7 +517,7 @@ elif page == "About the System":
             st.write("A deterministic rule-based expert system demonstrates a source-linked subset of WHO adult IITT criteria for simulated patients aged 12 and older.")
         with st.container(border=True):
             st.markdown("### Current capabilities")
-            st.markdown("- Simulated registration and local CSV storage\n- Persistent assessment history\n- Explainable source-linked recommendations\n- Simulated professional acceptance and override history\n- Review queue for the latest unreviewed assessment of each patient\n- Administrative analytics with documented populations and denominators\n- Search, filtering and dataset-specific CSV export")
+            st.markdown("- Simulated registration and local CSV storage\n- Persistent assessment history with the current assessment identified in writing\n- Explainable source-linked recommendations\n- Simulated professional acceptance and override history\n- Review queue for the latest unreviewed assessment of each patient\n- Administrative analytics with documented populations and denominators\n- Descriptive comparison of system suggestions and professional decisions\n- Search, filtering and dataset-specific CSV export")
     with c2:
         with st.container(border=True):
             st.markdown("### Scope")

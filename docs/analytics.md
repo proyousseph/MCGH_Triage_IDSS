@@ -66,6 +66,28 @@ A second application with header-only CSV files rendered the analytics page with
 
 The five demonstration CSV files were hashed again after this walkthrough. Their SHA-256 values were unchanged.
 
+## Decision comparison
+
+The System–Professional Decision Comparison uses the latest valid acceptance or override for each reviewed assessment in the current view. The sample size and denominator are shown above the cross-tabulation of the original system suggestion and the final professional priority. Earlier reviews stay in the review history and are not added again. When fewer than 30 reviewed assessments are available, the page states that the comparison is descriptive and for demonstration only. Acceptance is not clinical correctness, and the recorded professional decision is not a validated reference standard. The comparison does not calculate sensitivity, specificity, or another diagnostic-performance measure.
+
+## Consistency corrections
+
+`record_quality.py` is the shared definition used by the Dashboard, Review Queue, Analytics, registration summary, and Patient Records.
+
+Identical copies of an assessment ID keep the first row. An assessment ID with more than one patient, or with conflicting saved values, is excluded from every current-assessment interpretation and reported. The CSV is not repaired. A blank or malformed missing-information value is "Completeness cannot be assessed" everywhere; it is not read as complete information. A valid empty list remains complete applicable observations, including when adult signs are outside the assessment scope. Latest pending uses the actual latest assessment across all resolved records. A filter can hide that assessment, but it cannot present an older assessment as the current one.
+
 ## Known limitations
 
-The analytics describe a simulation. They do not measure clinical accuracy, treatment delay, or staffing need. The Dashboard total still counts every saved assessment row, while assessment rates count eligible rows, so a row without both IDs can appear in the dashboard total and be excluded from a rate. Duplicate assessment IDs are reported; indicators keep the first row and the queue keeps one row after its own ordering. The queue's missing-information label still treats a blank value as no missing observations recorded, while analytics treats a blank or malformed value as completeness that cannot be assessed. Filters on the analytics page do not change the Review Queue.
+The analytics describe a simulation. They do not measure clinical accuracy, treatment delay, or staffing need. The Dashboard total still counts every saved assessment row, while reviewed, awaiting, and assessment rates use the resolved population. A row without both identifiers, an identical extra copy, or an ambiguous assessment ID can appear in the raw total and be excluded from a rate. The excluded-record table names only the categories found. Filters on the analytics page do not change the Review Queue. The decision comparison is descriptive. It is not an evaluation of diagnostic performance.
+
+## Phase 6 automated evaluation
+
+On 30 November 2026, `.venv-py313` ran `python -m unittest discover -s tests`. The result was 62 tests, all passing, in 11.540 seconds. That run kept the previous 54 tests and added 8 consistency tests in `tests/test_consistency.py`. Streamlit emitted its existing bare-mode `ScriptRunContext` warning during the application tests. There were no test failures.
+
+## Phase 6 manual verification
+
+The running application was opened against an isolated copy of the demonstration CSV files. The displayed dashboard was 8 registered patients, 5 total assessments, 5 reviewed, 0 awaiting review, 0 latest pending, and 0 older pending. MCGH-A-101 still showed the saved red-criterion outcome, rule R01, and the explanation that unresponsive was marked present. The Review Queue contained no latest pending assessments. Patient Records named MCGH-A-101 as the actual latest assessment and listed its professional review on the same assessment ID.
+
+The decision comparison showed a sample of 5. Accepted recommendations were 4 (80.0%) and overridden recommendations were 1 (20.0%). The cross-tabulation was 3 high-acuity suggestions kept, 1 high-acuity suggestion changed to professional review, and 1 professional-review suggestion kept. Red-criterion outcomes were 3 accepted and 1 overridden. The professional-review outcome was 1 accepted and 0 overridden. The override row was MCGH-A-103 for MCGH-103. The page stated that the comparison is descriptive and for demonstration only. These figures match the independent calculation from the same rows.
+
+A separate isolated copy with one conflicting duplicate of MCGH-A-101 and one blank missing-information value reported both problems, excluded the ambiguous ID from the current-assessment population, and left the CSV unrepaired. A narrow viewport stacked the dashboard cards and navigation buttons without hiding their labels. The five original demonstration CSV files were hashed after the walkthrough and were unchanged.
