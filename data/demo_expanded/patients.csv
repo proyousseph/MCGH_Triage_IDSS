@@ -1,0 +1,101 @@
+patient_id,age,presenting_concern,arrival_time,review_status,suggested_priority
+MCGH-001,25,Simulated unresponsiveness,2026-10-31 08:00:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-002,26,Simulated unresponsiveness with heavy bleeding,2026-10-31 09:03:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-003,27,Simulated assessment with an unrecorded heart rate,2026-11-01 10:06:00,Reviewed,No supported recommendation
+MCGH-004,28,Simulated clinical concern without a supported red sign,2026-11-01 11:09:00,Reviewed,Professional review required
+MCGH-005,29,Simulated noisy breathing,2026-11-01 12:12:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-006,30,Simulated unresponsiveness,2026-11-01 13:15:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-007,31,Simulated reassessment after an earlier professional review,2026-11-02 14:18:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-008,32,Simulated history with two assessments and more than one review,2026-11-02 15:21:00,Reviewed,Professional review required
+MCGH-009,33,Simulated older pending assessment followed by a newer pending assessment,2026-11-02 08:24:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-010,34,Simulated older pending assessment followed by a newer pending assessment,2026-11-03 09:27:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-011,35,Simulated older pending assessment followed by a newer reviewed assessment,2026-11-03 10:30:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-012,36,Simulated older pending assessment followed by a newer reviewed assessment,2026-11-03 11:33:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-013,37,Simulated older pending assessment followed by a newer reviewed assessment,2026-11-04 12:36:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-014,38,Simulated reviewed assessment followed by a newer pending assessment,2026-11-04 13:39:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-015,39,Simulated reviewed assessment followed by a newer pending assessment,2026-11-04 14:02:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-016,40,Simulated reviewed assessment followed by a newer pending assessment,2026-11-04 15:05:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-017,41,Simulated patient with two reviewed assessments,2026-11-05 08:08:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-018,42,Simulated patient with two reviewed assessments,2026-11-05 09:11:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-019,43,Simulated patient with two reviewed assessments,2026-11-05 10:14:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-020,44,Simulated patient with two reviewed assessments,2026-11-06 11:17:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-021,45,Simulated patient with two reviewed assessments,2026-11-06 12:20:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-022,46,Simulated patient with two reviewed assessments,2026-11-06 13:23:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-023,47,Simulated patient with two reviewed assessments,2026-11-06 14:26:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-024,48,Simulated patient with two reviewed assessments,2026-11-07 15:29:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-025,49,Simulated patient with two reviewed assessments,2026-11-07 08:32:00,Reviewed,High acuity resuscitation area (simulation)
+MCGH-026,50,Simulated patient with two reviewed assessments,2026-11-07 09:35:00,Reviewed,Professional review required
+MCGH-027,51,Simulated patient with two reviewed assessments,2026-11-08 10:38:00,Reviewed,Professional review required
+MCGH-028,52,Simulated patient with two reviewed assessments,2026-11-08 11:01:00,Reviewed,Professional review required
+MCGH-029,53,Simulated patient with two reviewed assessments,2026-11-08 12:04:00,Reviewed,Professional review required
+MCGH-030,54,Simulated patient with two reviewed assessments,2026-11-08 13:07:00,Reviewed,Professional review required
+MCGH-031,55,Simulated patient with two reviewed assessments,2026-11-09 14:10:00,Reviewed,Professional review required
+MCGH-032,56,Simulated patient with two reviewed assessments,2026-11-09 15:13:00,Reviewed,Professional review required
+MCGH-033,57,Simulated patient with two reviewed assessments,2026-11-09 08:16:00,Reviewed,Professional review required
+MCGH-034,58,Simulated patient with two reviewed assessments,2026-11-10 09:19:00,Reviewed,Professional review required
+MCGH-035,59,Simulated patient with two reviewed assessments,2026-11-10 10:22:00,Reviewed,Professional review required
+MCGH-036,60,Simulated patient with two reviewed assessments,2026-11-10 11:25:00,Reviewed,Professional review required
+MCGH-037,61,Simulated unresponsiveness with an unrecorded heart rate,2026-11-11 12:28:00,Awaiting review,High acuity resuscitation area (simulation)
+MCGH-038,62,Simulated clinical concern without a supported red sign,2026-11-11 13:31:00,Awaiting review,Professional review required
+MCGH-039,63,Simulated clinical concern without a supported red sign,2026-11-11 14:34:00,Awaiting review,Professional review required
+MCGH-040,64,Simulated clinical concern without a supported red sign,2026-11-11 15:37:00,Awaiting review,Professional review required
+MCGH-041,65,Simulated clinical concern without a supported red sign,2026-11-12 08:00:00,Awaiting review,Professional review required
+MCGH-042,66,Simulated clinical concern with an unrecorded heart rate,2026-11-12 09:03:00,Awaiting review,Professional review required
+MCGH-043,67,Simulated clinical concern with an unrecorded heart rate,2026-11-12 10:06:00,Awaiting review,Professional review required
+MCGH-044,68,Simulated completed checks without a supported red sign,2026-11-13 11:09:00,Awaiting review,Professional review required
+MCGH-045,69,Simulated completed checks without a supported red sign,2026-11-13 12:12:00,Awaiting review,Professional review required
+MCGH-046,1,Simulated presentation outside the adult chart age range,2026-11-13 13:15:00,Awaiting review,Professional review required
+MCGH-047,70,Simulated heart rate at the 50 bpm boundary,2026-11-13 14:18:00,Awaiting review,Professional review required
+MCGH-048,24,Simulated assessment with an unrecorded heart rate,2026-11-14 15:21:00,Awaiting review,No supported recommendation
+MCGH-049,25,Simulated assessment with an unrecorded heart rate,2026-11-14 08:24:00,Awaiting review,No supported recommendation
+MCGH-050,26,Simulated assessment with unresponsiveness not recorded,2026-11-14 09:27:00,Awaiting review,No supported recommendation
+MCGH-051,27,Simulated assessment with stridor not recorded,2026-11-15 10:30:00,Awaiting review,No supported recommendation
+MCGH-052,28,Simulated assessment with bleeding status not recorded,2026-11-15 11:33:00,Awaiting review,No supported recommendation
+MCGH-053,29,Simulated assessment with more than one sign not recorded,2026-11-15 12:36:00,Awaiting review,No supported recommendation
+MCGH-054,30,Simulated assessment with clinical concern not recorded,2026-11-16 13:39:00,Awaiting review,No supported recommendation
+MCGH-055,31,Simulated completed checks without a supported red sign,2026-11-16 14:02:00,Reviewed,Professional review required
+MCGH-056,32,Simulated completed checks without a supported red sign,2026-11-16 15:05:00,Reviewed,Professional review required
+MCGH-057,33,Simulated completed checks without a supported red sign,2026-11-16 08:08:00,Reviewed,Professional review required
+MCGH-058,34,Simulated completed checks without a supported red sign,2026-11-17 09:11:00,Reviewed,Professional review required
+MCGH-059,35,Simulated completed checks without a supported red sign,2026-11-17 10:14:00,Reviewed,Professional review required
+MCGH-060,36,Simulated completed checks without a supported red sign,2026-11-17 11:17:00,Reviewed,Professional review required
+MCGH-061,37,Simulated completed checks without a supported red sign,2026-11-18 12:20:00,Reviewed,Professional review required
+MCGH-062,38,Simulated completed checks without a supported red sign,2026-11-18 13:23:00,Reviewed,Professional review required
+MCGH-063,39,Simulated completed checks without a supported red sign,2026-11-18 14:26:00,Reviewed,Professional review required
+MCGH-064,40,Simulated completed checks without a supported red sign,2026-11-18 15:29:00,Reviewed,Professional review required
+MCGH-065,41,Simulated completed checks without a supported red sign,2026-11-19 08:32:00,Reviewed,Professional review required
+MCGH-066,42,Simulated heart rate at the 50 bpm boundary,2026-11-19 09:35:00,Reviewed,Professional review required
+MCGH-067,43,Simulated heart rate at the 150 bpm boundary,2026-11-19 10:38:00,Reviewed,Professional review required
+MCGH-068,44,Simulated heart rate at the 150 bpm boundary,2026-11-20 11:01:00,Reviewed,Professional review required
+MCGH-069,2,Simulated presentation outside the adult chart age range,2026-11-20 12:04:00,Reviewed,Professional review required
+MCGH-070,3,Simulated presentation outside the adult chart age range,2026-11-20 13:07:00,Reviewed,Professional review required
+MCGH-071,4,Simulated presentation outside the adult chart age range,2026-11-21 14:10:00,Reviewed,Professional review required
+MCGH-072,5,Simulated presentation outside the adult chart age range,2026-11-21 15:13:00,Reviewed,Professional review required
+MCGH-073,6,Simulated presentation outside the adult chart age range,2026-11-21 08:16:00,Reviewed,Professional review required
+MCGH-074,7,Simulated presentation outside the adult chart age range,2026-11-21 09:19:00,Reviewed,Professional review required
+MCGH-075,8,Simulated presentation outside the adult chart age range,2026-11-22 10:22:00,Reviewed,Professional review required
+MCGH-076,9,Simulated presentation outside the adult chart age range,2026-11-22 11:25:00,Reviewed,Professional review required
+MCGH-077,10,Simulated presentation outside the adult chart age range,2026-11-22 12:28:00,Reviewed,Professional review required
+MCGH-078,11,Simulated presentation outside the adult chart age range,2026-11-23 13:31:00,Reviewed,Professional review required
+MCGH-079,8,Simulated presentation outside the adult chart age range,2026-11-23 14:34:00,Reviewed,Professional review required
+MCGH-080,45,Simulated assessment with an unrecorded heart rate,2026-11-23 15:37:00,Reviewed,No supported recommendation
+MCGH-081,46,Simulated assessment with an unrecorded heart rate,2026-11-23 08:00:00,Reviewed,No supported recommendation
+MCGH-082,47,Simulated assessment with unresponsiveness not recorded,2026-11-24 09:03:00,Reviewed,No supported recommendation
+MCGH-083,48,Simulated assessment with unresponsiveness not recorded,2026-11-24 10:06:00,Reviewed,No supported recommendation
+MCGH-084,49,Simulated assessment with stridor not recorded,2026-11-24 11:09:00,Reviewed,No supported recommendation
+MCGH-085,50,Simulated assessment with stridor not recorded,2026-11-25 12:12:00,Reviewed,No supported recommendation
+MCGH-086,51,Simulated assessment with bleeding status not recorded,2026-11-25 13:15:00,Reviewed,No supported recommendation
+MCGH-087,52,Simulated assessment with bleeding status not recorded,2026-11-25 14:18:00,Reviewed,No supported recommendation
+MCGH-088,53,Simulated assessment with more than one sign not recorded,2026-11-25 15:21:00,Reviewed,No supported recommendation
+MCGH-089,54,Simulated assessment with more than one sign not recorded,2026-11-26 08:24:00,Reviewed,No supported recommendation
+MCGH-090,55,Simulated assessment with clinical concern not recorded,2026-11-26 09:27:00,Reviewed,No supported recommendation
+MCGH-091,30,Simulated registration with no assessment yet,2026-11-26 10:30:00,Awaiting review,Not assessed
+MCGH-092,31,Simulated registration with no assessment yet,2026-11-27 11:33:00,Awaiting review,Not assessed
+MCGH-093,32,Simulated registration with no assessment yet,2026-11-27 12:36:00,Awaiting review,Not assessed
+MCGH-094,33,Simulated registration with no assessment yet,2026-11-27 13:39:00,Awaiting review,Not assessed
+MCGH-095,34,Simulated registration with no assessment yet,2026-11-28 14:02:00,Awaiting review,Not assessed
+MCGH-096,35,Simulated registration with no assessment yet,2026-11-28 15:05:00,Awaiting review,Not assessed
+MCGH-097,36,Simulated registration with no assessment yet,2026-11-28 08:08:00,Awaiting review,Not assessed
+MCGH-098,37,Simulated registration with no assessment yet,2026-11-28 09:11:00,Awaiting review,Not assessed
+MCGH-099,38,Simulated registration with no assessment yet,2026-11-29 10:14:00,Awaiting review,Not assessed
+MCGH-100,39,Simulated registration with no assessment yet,2026-11-29 11:17:00,Awaiting review,Not assessed

@@ -66,12 +66,14 @@ MCGH_Triage_IDSS/
 ├── knowledge_base.py              # Versioned, source-linked rules
 ├── storage.py                     # Defensive CSV loading and saving
 ├── requirements.txt               # Pinned Python dependencies
+├── scripts/generate_demo_data.py  # Reproducible expanded synthetic dataset
 ├── data/
-│   ├── patients.csv               # Simulated registrations
+│   ├── patients.csv               # Original simulated registrations
 │   ├── patients_backup.csv        # Original registration backup
-│   ├── assessments.csv             # Saved assessment history, created as needed
-│   ├── professional_reviews.csv   # Review history, created as needed
-│   └── professionals.csv          # Registered simulated reviewers, created as needed
+│   ├── assessments.csv             # Original saved assessment history
+│   ├── professional_reviews.csv   # Original review history
+│   ├── professionals.csv          # Original simulated reviewers
+│   └── demo_expanded/             # Separate expanded demonstration dataset
 ├── tests/                         # Automated tests
 ├── docs/                          # Architecture and supporting documentation
 ├── .streamlit/config.toml         # Light Streamlit theme
@@ -220,6 +222,34 @@ To run on another port:
 ```powershell
 .\.venv-py313\Scripts\streamlit.exe run app.py --server.port=8502
 ```
+
+### Choose a demonstration dataset
+
+The original demonstration files stay in `data/`. The expanded synthetic dataset
+stays in `data/demo_expanded/`. The sidebar caption shows which folder is loaded.
+Do not point `MCGH_DATA_DIR` at `data/` in order to replace the original files.
+
+Original demonstration dataset, from the project folder:
+
+```powershell
+Remove-Item Env:MCGH_DATA_DIR -ErrorAction SilentlyContinue
+.\.venv-py313\Scripts\streamlit.exe run app.py --server.port=8501
+```
+
+Expanded demonstration dataset, on its own port:
+
+```powershell
+$env:MCGH_DATA_DIR = "C:\Users\Yusuf\Documents\Projects\IntelligentDecisionSupportSystem\data\demo_expanded"
+.\.venv-py313\Scripts\streamlit.exe run app.py --server.port=8507
+```
+
+Regenerate the expanded dataset without touching the original files:
+
+```powershell
+.\.venv-py313\Scripts\python.exe scripts\generate_demo_data.py --output data\demo_expanded --seed 6401 --reference-date 2026-11-29
+```
+
+The expanded records are simulated teaching cases. They are not hospital statistics.
 
 To run without opening a browser, useful for testing:
 

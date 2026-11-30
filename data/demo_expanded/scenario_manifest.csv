@@ -1,0 +1,131 @@
+patient_id,assessment_id,scenario_code,disposition,review_plan,demo_ids,outcome,suggested_priority,rule_ids,missing_information,assessment_time,age
+MCGH-001,MCGH-A-001,R01,reviewed,accept,S1;S2;S7,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-10-31 08:30:00,25
+MCGH-002,MCGH-A-002,MULTI_R01_R03,reviewed,accept,S3,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01"", ""R03""]",[],2026-10-31 09:33:00,26
+MCGH-003,MCGH-A-003,MISS_HR,reviewed,accept,S4,Insufficient information,No supported recommendation,[],"[""Heart rate""]",2026-11-01 10:36:00,27
+MCGH-004,MCGH-A-004,CONCERN,reviewed,accept,S5,Professional review required,Professional review required,[],[],2026-11-01 11:39:00,28
+MCGH-005,MCGH-A-005,R02,reviewed,override,S8,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-01 12:42:00,29
+MCGH-006,MCGH-A-006,R01,latest_pending,none,S6,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-01 13:45:00,30
+MCGH-007,MCGH-A-007,R04_HIGH,reviewed,accept,S9,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-02 14:48:00,31
+MCGH-007,MCGH-A-008,R04_HIGH,latest_pending,none,S9,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-03 14:18:00,31
+MCGH-008,MCGH-A-009,R03,reviewed,accept_then_override,S10,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-02 15:51:00,32
+MCGH-008,MCGH-A-010,NO_MATCH,reviewed,accept,S10,Professional review required,Professional review required,[],[],2026-11-03 15:21:00,32
+MCGH-009,MCGH-A-011,R01,older_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-02 08:54:00,33
+MCGH-009,MCGH-A-012,R01,latest_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-03 08:24:00,33
+MCGH-010,MCGH-A-013,R04_LOW,older_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-03 09:57:00,34
+MCGH-010,MCGH-A-014,R02,latest_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-04 09:27:00,34
+MCGH-011,MCGH-A-015,CONCERN,older_pending,none,,Professional review required,Professional review required,[],[],2026-11-03 11:00:00,35
+MCGH-011,MCGH-A-016,R01,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-04 10:30:00,35
+MCGH-012,MCGH-A-017,NO_MATCH,older_pending,none,,Professional review required,Professional review required,[],[],2026-11-03 12:03:00,36
+MCGH-012,MCGH-A-018,R01,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-04 11:33:00,36
+MCGH-013,MCGH-A-019,MISS_HR,older_pending,none,,Insufficient information,No supported recommendation,[],"[""Heart rate""]",2026-11-04 13:06:00,37
+MCGH-013,MCGH-A-020,R01,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-05 12:36:00,37
+MCGH-014,MCGH-A-021,R01,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]",[],2026-11-04 14:09:00,38
+MCGH-014,MCGH-A-022,R02,latest_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-05 13:39:00,38
+MCGH-015,MCGH-A-023,R02,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-04 14:32:00,39
+MCGH-015,MCGH-A-024,R03,latest_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-05 14:02:00,39
+MCGH-016,MCGH-A-025,R02,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-04 15:35:00,40
+MCGH-016,MCGH-A-026,MULTI_R01_R02,latest_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01"", ""R02""]",[],2026-11-05 15:05:00,40
+MCGH-017,MCGH-A-027,R02,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-05 08:38:00,41
+MCGH-017,MCGH-A-028,R02,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-06 08:08:00,41
+MCGH-018,MCGH-A-029,R02,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02""]",[],2026-11-05 09:41:00,42
+MCGH-018,MCGH-A-030,R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-06 09:11:00,42
+MCGH-019,MCGH-A-031,R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-05 10:44:00,43
+MCGH-019,MCGH-A-032,R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-06 10:14:00,43
+MCGH-020,MCGH-A-033,R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-06 11:47:00,44
+MCGH-020,MCGH-A-034,R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03""]",[],2026-11-07 11:17:00,44
+MCGH-021,MCGH-A-035,R04_LOW,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-06 12:50:00,45
+MCGH-021,MCGH-A-036,R04_LOW,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-07 12:20:00,45
+MCGH-022,MCGH-A-037,R04_HIGH,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-06 13:53:00,46
+MCGH-022,MCGH-A-038,R04_EDGE_LOW,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-07 13:23:00,46
+MCGH-023,MCGH-A-039,R04_EDGE_HIGH,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R04""]",[],2026-11-06 14:56:00,47
+MCGH-023,MCGH-A-040,MULTI_R02_R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R02"", ""R03""]",[],2026-11-07 14:26:00,47
+MCGH-024,MCGH-A-041,MULTI_R01_R04,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01"", ""R04""]",[],2026-11-07 15:59:00,48
+MCGH-024,MCGH-A-042,MULTI_R03_R04,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R03"", ""R04""]",[],2026-11-08 15:29:00,48
+MCGH-025,MCGH-A-043,MULTI_R01_R02_R03,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01"", ""R02"", ""R03""]",[],2026-11-07 09:02:00,49
+MCGH-025,MCGH-A-044,RED_MISSING,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]","[""Heart rate""]",2026-11-08 08:32:00,49
+MCGH-026,MCGH-A-045,RED_MISSING,reviewed,accept,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]","[""Heart rate""]",2026-11-07 10:05:00,50
+MCGH-026,MCGH-A-046,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-08 09:35:00,50
+MCGH-027,MCGH-A-047,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-08 11:08:00,51
+MCGH-027,MCGH-A-048,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-09 10:38:00,51
+MCGH-028,MCGH-A-049,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-08 11:31:00,52
+MCGH-028,MCGH-A-050,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-09 11:01:00,52
+MCGH-029,MCGH-A-051,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-08 12:34:00,53
+MCGH-029,MCGH-A-052,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-09 12:04:00,53
+MCGH-030,MCGH-A-053,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-08 13:37:00,54
+MCGH-030,MCGH-A-054,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-09 13:07:00,54
+MCGH-031,MCGH-A-055,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-09 14:40:00,55
+MCGH-031,MCGH-A-056,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-10 14:10:00,55
+MCGH-032,MCGH-A-057,CONCERN,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-09 15:43:00,56
+MCGH-032,MCGH-A-058,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-10 15:13:00,56
+MCGH-033,MCGH-A-059,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-09 08:46:00,57
+MCGH-033,MCGH-A-060,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-10 08:16:00,57
+MCGH-034,MCGH-A-061,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-10 09:49:00,58
+MCGH-034,MCGH-A-062,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-11 09:19:00,58
+MCGH-035,MCGH-A-063,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-10 10:52:00,59
+MCGH-035,MCGH-A-064,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-11 10:22:00,59
+MCGH-036,MCGH-A-065,CONCERN_MISSING,reviewed,accept,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-10 11:55:00,60
+MCGH-036,MCGH-A-066,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-11 11:25:00,60
+MCGH-037,MCGH-A-067,RED_MISSING,latest_pending,none,,Red criterion matched (simulation),High acuity resuscitation area (simulation),"[""R01""]","[""Heart rate""]",2026-11-11 12:58:00,61
+MCGH-038,MCGH-A-068,CONCERN,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-11 14:01:00,62
+MCGH-039,MCGH-A-069,CONCERN,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-11 15:04:00,63
+MCGH-040,MCGH-A-070,CONCERN,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-11 16:07:00,64
+MCGH-041,MCGH-A-071,CONCERN,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-12 08:30:00,65
+MCGH-042,MCGH-A-072,CONCERN_MISSING,latest_pending,none,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-12 09:33:00,66
+MCGH-043,MCGH-A-073,CONCERN_MISSING,latest_pending,none,,Professional review required,Professional review required,[],"[""Heart rate""]",2026-11-12 10:36:00,67
+MCGH-044,MCGH-A-074,NO_MATCH,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-13 11:39:00,68
+MCGH-045,MCGH-A-075,NO_MATCH,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-13 12:42:00,69
+MCGH-046,MCGH-A-076,UNDER12,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-13 13:45:00,1
+MCGH-047,MCGH-A-077,BOUNDARY_50,latest_pending,none,,Professional review required,Professional review required,[],[],2026-11-13 14:48:00,70
+MCGH-048,MCGH-A-078,MISS_HR,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Heart rate""]",2026-11-14 15:51:00,24
+MCGH-049,MCGH-A-079,MISS_HR,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Heart rate""]",2026-11-14 08:54:00,25
+MCGH-050,MCGH-A-080,MISS_R01,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Unresponsive""]",2026-11-14 09:57:00,26
+MCGH-051,MCGH-A-081,MISS_R02,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Stridor""]",2026-11-15 11:00:00,27
+MCGH-052,MCGH-A-082,MISS_R03,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Heavy bleeding""]",2026-11-15 12:03:00,28
+MCGH-053,MCGH-A-083,MISS_MULTI,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Unresponsive"", ""Stridor""]",2026-11-15 13:06:00,29
+MCGH-054,MCGH-A-084,MISS_CONCERN,latest_pending,none,,Insufficient information,No supported recommendation,[],"[""Clinical concern""]",2026-11-16 14:09:00,30
+MCGH-055,MCGH-A-085,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-16 14:32:00,31
+MCGH-056,MCGH-A-086,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-16 15:35:00,32
+MCGH-057,MCGH-A-087,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-16 08:38:00,33
+MCGH-058,MCGH-A-088,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-17 09:41:00,34
+MCGH-059,MCGH-A-089,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-17 10:44:00,35
+MCGH-060,MCGH-A-090,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-17 11:47:00,36
+MCGH-061,MCGH-A-091,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-18 12:50:00,37
+MCGH-062,MCGH-A-092,NO_MATCH,reviewed,accept,,Professional review required,Professional review required,[],[],2026-11-18 13:53:00,38
+MCGH-063,MCGH-A-093,NO_MATCH,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-18 14:56:00,39
+MCGH-064,MCGH-A-094,NO_MATCH,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-18 15:59:00,40
+MCGH-065,MCGH-A-095,NO_MATCH,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-19 09:02:00,41
+MCGH-066,MCGH-A-096,BOUNDARY_50,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-19 10:05:00,42
+MCGH-067,MCGH-A-097,BOUNDARY_150,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-19 11:08:00,43
+MCGH-068,MCGH-A-098,BOUNDARY_150,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-20 11:31:00,44
+MCGH-069,MCGH-A-099,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-20 12:34:00,2
+MCGH-070,MCGH-A-100,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-20 13:37:00,3
+MCGH-071,MCGH-A-101,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-21 14:40:00,4
+MCGH-072,MCGH-A-102,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-21 15:43:00,5
+MCGH-073,MCGH-A-103,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-21 08:46:00,6
+MCGH-074,MCGH-A-104,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-21 09:49:00,7
+MCGH-075,MCGH-A-105,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-22 10:52:00,8
+MCGH-076,MCGH-A-106,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-22 11:55:00,9
+MCGH-077,MCGH-A-107,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-22 12:58:00,10
+MCGH-078,MCGH-A-108,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-23 14:01:00,11
+MCGH-079,MCGH-A-109,UNDER12,reviewed,override,,Professional review required,Professional review required,[],[],2026-11-23 15:04:00,8
+MCGH-080,MCGH-A-110,MISS_HR,reviewed,override,,Insufficient information,No supported recommendation,[],"[""Heart rate""]",2026-11-23 16:07:00,45
+MCGH-081,MCGH-A-111,MISS_HR,reviewed,override,,Insufficient information,No supported recommendation,[],"[""Heart rate""]",2026-11-23 08:30:00,46
+MCGH-082,MCGH-A-112,MISS_R01,reviewed,accept_then_override,,Insufficient information,No supported recommendation,[],"[""Unresponsive""]",2026-11-24 09:33:00,47
+MCGH-083,MCGH-A-113,MISS_R01,reviewed,accept_then_override,,Insufficient information,No supported recommendation,[],"[""Unresponsive""]",2026-11-24 10:36:00,48
+MCGH-084,MCGH-A-114,MISS_R02,reviewed,accept_then_override,,Insufficient information,No supported recommendation,[],"[""Stridor""]",2026-11-24 11:39:00,49
+MCGH-085,MCGH-A-115,MISS_R02,reviewed,accept_then_override,,Insufficient information,No supported recommendation,[],"[""Stridor""]",2026-11-25 12:42:00,50
+MCGH-086,MCGH-A-116,MISS_R03,reviewed,override_then_accept,,Insufficient information,No supported recommendation,[],"[""Heavy bleeding""]",2026-11-25 13:45:00,51
+MCGH-087,MCGH-A-117,MISS_R03,reviewed,override_then_accept,,Insufficient information,No supported recommendation,[],"[""Heavy bleeding""]",2026-11-25 14:48:00,52
+MCGH-088,MCGH-A-118,MISS_MULTI,reviewed,override_then_accept,,Insufficient information,No supported recommendation,[],"[""Unresponsive"", ""Stridor""]",2026-11-25 15:51:00,53
+MCGH-089,MCGH-A-119,MISS_MULTI,reviewed,override_then_accept,,Insufficient information,No supported recommendation,[],"[""Unresponsive"", ""Stridor""]",2026-11-26 08:54:00,54
+MCGH-090,MCGH-A-120,MISS_CONCERN,reviewed,override_then_accept,,Insufficient information,No supported recommendation,[],"[""Clinical concern""]",2026-11-26 09:57:00,55
+MCGH-091,,UNASSESSED,unassessed,,,,Not assessed,[],[],,30
+MCGH-092,,UNASSESSED,unassessed,,,,Not assessed,[],[],,31
+MCGH-093,,UNASSESSED,unassessed,,,,Not assessed,[],[],,32
+MCGH-094,,UNASSESSED,unassessed,,,,Not assessed,[],[],,33
+MCGH-095,,UNASSESSED,unassessed,,,,Not assessed,[],[],,34
+MCGH-096,,UNASSESSED,unassessed,,,,Not assessed,[],[],,35
+MCGH-097,,UNASSESSED,unassessed,,,,Not assessed,[],[],,36
+MCGH-098,,UNASSESSED,unassessed,,,,Not assessed,[],[],,37
+MCGH-099,,UNASSESSED,unassessed,,,,Not assessed,[],[],,38
+MCGH-100,,UNASSESSED,unassessed,,,,Not assessed,[],[],,39

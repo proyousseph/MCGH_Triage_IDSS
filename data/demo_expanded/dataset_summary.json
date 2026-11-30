@@ -1,0 +1,138 @@
+{
+  "seed": 6401,
+  "reference_date": "2026-11-29",
+  "period_start": "2026-10-31 08:00:00",
+  "reference_end": "2026-11-29 18:00:00",
+  "knowledge_base_version": "mcgh-iitt12-subset-1.0",
+  "indicators": {
+    "registered_patients": 100,
+    "assessed_patients": 90,
+    "unassessed_patients": 10,
+    "total_assessments": 120,
+    "repeated_patients": 30,
+    "reviewed": 90,
+    "pending": 30,
+    "latest_pending": 25,
+    "older_pending": 5,
+    "red": 40,
+    "referral": 60,
+    "insufficient": 20,
+    "multiple_rule_matches": 6,
+    "rule_counts": {
+      "R01": 15,
+      "R03": 11,
+      "R02": 11,
+      "R04": 10
+    },
+    "missing_assessments": 33,
+    "complete_assessments": 87,
+    "latest_accept": 65,
+    "latest_override": 25,
+    "decision_denominator": 90,
+    "record_acceptances": 70,
+    "record_overrides": 30,
+    "valid_review_records": 100,
+    "outside_scope": 12
+  },
+  "rule_counts": {
+    "R01": 15,
+    "R03": 11,
+    "R02": 11,
+    "R04": 10
+  },
+  "filter_date": "2026-11-04",
+  "filter_assessment_count": 7,
+  "named_cases": [
+    {
+      "demo_ids": "S1;S2;S7",
+      "patient_id": "MCGH-001",
+      "assessment_id": "MCGH-A-001",
+      "scenario_code": "R01",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "reviewed",
+      "review_plan": "accept"
+    },
+    {
+      "demo_ids": "S3",
+      "patient_id": "MCGH-002",
+      "assessment_id": "MCGH-A-002",
+      "scenario_code": "MULTI_R01_R03",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "reviewed",
+      "review_plan": "accept"
+    },
+    {
+      "demo_ids": "S4",
+      "patient_id": "MCGH-003",
+      "assessment_id": "MCGH-A-003",
+      "scenario_code": "MISS_HR",
+      "outcome": "Insufficient information",
+      "disposition": "reviewed",
+      "review_plan": "accept"
+    },
+    {
+      "demo_ids": "S5",
+      "patient_id": "MCGH-004",
+      "assessment_id": "MCGH-A-004",
+      "scenario_code": "CONCERN",
+      "outcome": "Professional review required",
+      "disposition": "reviewed",
+      "review_plan": "accept"
+    },
+    {
+      "demo_ids": "S8",
+      "patient_id": "MCGH-005",
+      "assessment_id": "MCGH-A-005",
+      "scenario_code": "R02",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "reviewed",
+      "review_plan": "override"
+    },
+    {
+      "demo_ids": "S6",
+      "patient_id": "MCGH-006",
+      "assessment_id": "MCGH-A-006",
+      "scenario_code": "R01",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "latest_pending",
+      "review_plan": "none"
+    },
+    {
+      "demo_ids": "S9",
+      "patient_id": "MCGH-007",
+      "assessment_id": "MCGH-A-007",
+      "scenario_code": "R04_HIGH",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "reviewed",
+      "review_plan": "accept"
+    },
+    {
+      "demo_ids": "S9",
+      "patient_id": "MCGH-007",
+      "assessment_id": "MCGH-A-008",
+      "scenario_code": "R04_HIGH",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "latest_pending",
+      "review_plan": "none"
+    },
+    {
+      "demo_ids": "S10",
+      "patient_id": "MCGH-008",
+      "assessment_id": "MCGH-A-009",
+      "scenario_code": "R03",
+      "outcome": "Red criterion matched (simulation)",
+      "disposition": "reviewed",
+      "review_plan": "accept_then_override"
+    },
+    {
+      "demo_ids": "S10",
+      "patient_id": "MCGH-008",
+      "assessment_id": "MCGH-A-010",
+      "scenario_code": "NO_MATCH",
+      "outcome": "Professional review required",
+      "disposition": "reviewed",
+      "review_plan": "accept"
+    }
+  ],
+  "note": "Synthetic demonstration counts, not hospital statistics."
+}

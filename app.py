@@ -272,6 +272,7 @@ with st.sidebar:
     st.divider()
     st.caption("Academic prototype")
     st.caption("Simulated data only · 2026")
+    st.caption(f"Simulation files: {DATA_DIR.name}")
 
 try:
     patients = load_patients()
